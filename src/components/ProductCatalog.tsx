@@ -148,11 +148,17 @@ function CatalogProductCard({
     return "Personalizada";
   };
 
+  const hasCardSelectors = Boolean(
+    (product.addons && product.addons.length > 0) ||
+      product.requerArte ||
+      product.hasGiftBoxOptions
+  );
+
   return (
-    <article className="group flex flex-col justify-between rounded-2xl bg-white border border-[#0A1145]/12 shadow-[0_6px_20px_rgba(10,17,69,0.05)] hover:-translate-y-0.5 hover:border-[#F25C05]/55 hover:shadow-[0_12px_28px_rgba(10,17,69,0.09)] transition-all overflow-hidden">
-      <div>
+    <article className="group flex flex-col justify-between h-full rounded-2xl bg-white border border-[#0A1145]/12 shadow-[0_6px_20px_rgba(10,17,69,0.05)] hover:-translate-y-0.5 hover:border-[#F25C05]/55 hover:shadow-[0_12px_28px_rgba(10,17,69,0.09)] transition-all overflow-hidden">
+      <div className="flex flex-col flex-1">
         {/* Product Photo + Click-Only Care Button */}
-        <div className="relative w-full h-[140px] sm:h-40 overflow-hidden bg-[#E6ECF5] border-b border-[#0A1145]/10">
+        <div className="relative w-full h-[140px] sm:h-40 shrink-0 overflow-hidden bg-[#E6ECF5] border-b border-[#0A1145]/10">
           {renderImageContent()}
           {careInstructions && (
             <button
@@ -170,8 +176,9 @@ function CatalogProductCard({
           )}
         </div>
 
-        <div className="p-3.5 sm:p-4 space-y-2">
-          {/* Clean Unboxed Metadata */}
+        <div className="p-3.5 sm:p-4 flex-1 flex flex-col gap-2">
+          <div className="space-y-2">
+            {/* Clean Unboxed Metadata */}
           <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#0A1145]/60">
             <span className="truncate">
               {String(product.code).padStart(2, "0")} · {product.subcategory}
@@ -260,6 +267,10 @@ function CatalogProductCard({
               {product.priceRangeNote}
             </div>
           )}
+          </div>
+
+          {hasCardSelectors && (
+            <div className="mt-auto pt-2 space-y-2">
 
           {/* Optional Add-ons (Compact) */}
           {product.addons && product.addons.length > 0 && (
@@ -446,11 +457,13 @@ function CatalogProductCard({
                 )}
             </div>
           )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Card Action Footer: Thumb-Friendly Stepper + Add to Cart */}
-      <div className="w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
+      <div className="mt-auto w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
         <div className="inline-flex items-center rounded-full border border-[#0A1145]/15 bg-[#F4F6FA] p-0.5 shrink-0">
           <button
             type="button"
@@ -604,11 +617,11 @@ export function ProductCatalog({
   return (
     <section
       id="catalogo"
-      className="relative z-10 bg-[#F4F6FA] text-[#0A1145] py-10 sm:py-16 px-4 sm:px-6"
+      className="relative z-10 scroll-mt-24 md:scroll-mt-28 bg-[#F4F6FA] text-[#0A1145] pt-14 sm:pt-16 pb-10 sm:pb-16 px-4 sm:px-6"
     >
       <div className="max-w-[1360px] mx-auto space-y-6 sm:space-y-8">
         {/* Top Header + Instant Search Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+        <div className="scroll-mt-24 md:scroll-mt-28 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <p className="text-xs font-bold tracking-wide text-[#F25C05]">
               Tabela Oficial · {CATALOG_PRODUCTS.length} Serviços & Produtos
@@ -621,7 +634,7 @@ export function ProductCatalog({
             </p>
           </div>
 
-          <div className="w-full lg:w-[400px] relative">
+          <div className="scroll-mt-24 md:scroll-mt-28 w-full lg:w-[400px] relative">
             <Search className="w-4 h-4 text-[#0A1145]/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
