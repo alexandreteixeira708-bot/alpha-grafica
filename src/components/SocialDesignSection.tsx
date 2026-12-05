@@ -29,7 +29,7 @@ export function SocialDesignSection() {
   return (
     <section
       id="design-redes-sociais"
-      className="relative z-10 bg-white text-[#0A1145] border-t border-[#0A1145]/10 py-14 sm:py-20 px-4 sm:px-6"
+      className="relative z-10 scroll-mt-32 bg-white text-[#0A1145] border-t border-[#0A1145]/10 pt-28 sm:pt-32 pb-14 sm:pb-20 px-4 sm:px-6"
     >
       <div className="max-w-[1280px] mx-auto space-y-10">
         {/* Top Proposition Row */}

@@ -70,7 +70,7 @@ export function FloatingCartButton({
   isCartOpen,
   onOpenCart,
 }: FloatingCartButtonProps) {
-  const isVisible = !isCartOpen && cartCount > 0;
+  const isVisible = !isCartOpen && cartCount > 0 && cartSubtotal > 0;
 
   return (
     <button
@@ -81,8 +81,8 @@ export function FloatingCartButton({
       aria-label={`Abrir carrinho com ${cartCount} ${cartCount === 1 ? "item" : "itens"}`}
       className={`fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-40 inline-flex items-center gap-2.5 sm:gap-3 rounded-full bg-[#0A1145] hover:bg-[#131d6b] text-white border border-white/20 shadow-[0_14px_38px_rgba(10,17,69,0.45)] px-3.5 py-2.5 sm:px-5 sm:py-3 transition-all duration-300 ease-out ${
         isVisible
-          ? "opacity-100 translate-y-0 scale-100 pointer-events-auto cursor-pointer"
-          : "opacity-0 translate-y-4 scale-95 pointer-events-none"
+          ? "opacity-100 visible translate-y-0 scale-100 pointer-events-auto cursor-pointer"
+          : "opacity-0 invisible translate-y-4 scale-95 pointer-events-none"
       }`}
     >
       <span className="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#F25C05] text-white shrink-0">

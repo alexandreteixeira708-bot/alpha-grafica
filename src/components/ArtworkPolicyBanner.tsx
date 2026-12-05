@@ -4,7 +4,7 @@ export function ArtworkPolicyBanner() {
   return (
     <section
       id="politica-arte"
-      className="relative z-10 bg-[#F4F6FA] text-[#0A1145] pt-12 pb-4 px-4 sm:px-6"
+      className="relative z-10 scroll-mt-32 bg-[#F4F6FA] text-[#0A1145] pt-14 sm:pt-16 pb-2 px-4 sm:px-6"
     >
       <div className="max-w-[1280px] mx-auto rounded-3xl bg-white border border-[#0A1145]/10 p-6 sm:p-8 shadow-[0_8px_30px_rgba(10,17,69,0.06)]">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">

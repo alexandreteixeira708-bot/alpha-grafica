@@ -617,11 +617,11 @@ export function ProductCatalog({
   return (
     <section
       id="catalogo"
-      className="relative z-10 scroll-mt-24 md:scroll-mt-28 bg-[#F4F6FA] text-[#0A1145] pt-14 sm:pt-16 pb-10 sm:pb-16 px-4 sm:px-6"
+      className="relative z-10 scroll-mt-32 bg-[#F4F6FA] text-[#0A1145] pt-28 sm:pt-32 pb-12 sm:pb-16 px-4 sm:px-6"
     >
       <div className="max-w-[1360px] mx-auto space-y-6 sm:space-y-8">
         {/* Top Header + Instant Search Bar */}
-        <div className="scroll-mt-24 md:scroll-mt-28 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+        <div className="scroll-mt-32 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <p className="text-xs font-bold tracking-wide text-[#F25C05]">
               Tabela Oficial · {CATALOG_PRODUCTS.length} Serviços & Produtos
@@ -634,7 +634,7 @@ export function ProductCatalog({
             </p>
           </div>
 
-          <div className="scroll-mt-24 md:scroll-mt-28 w-full lg:w-[400px] relative">
+          <div className="scroll-mt-32 w-full lg:w-[400px] relative">
             <Search className="w-4 h-4 text-[#0A1145]/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -660,7 +660,7 @@ export function ProductCatalog({
         {/* Main Category Tabs & Subcategory Horizontal Touch Strip */}
         <div className="space-y-3">
           <div
-            className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1"
+            className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar -mx-4 pl-4 pr-8 sm:mx-0 sm:pl-0 sm:pr-8 pb-1"
             role="tablist"
             aria-label="Categorias principais"
           >
@@ -696,11 +696,12 @@ export function ProductCatalog({
                 </button>
               );
             })}
+            <span aria-hidden="true" className="w-6 shrink-0" />
           </div>
 
           {/* Dynamic Subcategory Horizontal Touch Strip */}
           {subcategoriesForActive.length > 2 && (
-            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
+            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar -mx-4 pl-4 pr-8 sm:mx-0 sm:pl-0 sm:pr-8 pb-1">
               <span className="text-[11px] font-bold text-[#0A1145]/60 mr-1 shrink-0">
                 Subcategoria:
               </span>
@@ -721,6 +722,7 @@ export function ProductCatalog({
                   </button>
                 );
               })}
+              <span aria-hidden="true" className="w-6 shrink-0" />
             </div>
           )}
         </div>
@@ -785,7 +787,7 @@ export function ProductCatalog({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-stretch gap-5 sm:gap-6">
             {filteredProducts.map((product) => (
               <CatalogProductCard
                 key={product.id}

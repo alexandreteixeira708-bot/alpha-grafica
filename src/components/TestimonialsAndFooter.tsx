@@ -24,7 +24,7 @@ export function TestimonialsAndFooter({
   return (
     <footer
       id="rodape"
-      className="relative z-10 px-4 sm:px-6 pt-14 pb-24 sm:pb-16 bg-[#0A1145] text-white border-t border-white/10"
+      className="relative z-10 scroll-mt-32 px-4 sm:px-6 pt-24 sm:pt-28 pb-24 sm:pb-16 bg-[#0A1145] text-white border-t border-white/10"
     >
       <div className="max-w-[1280px] mx-auto space-y-12">
         {/* Custom Out-of-Table CTA Box */}

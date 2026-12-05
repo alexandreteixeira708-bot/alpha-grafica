@@ -208,22 +208,46 @@ export function Header({
             )}
           </div>
 
-          {/* Primary Cart Trigger */}
+          {/* Primary Cart Trigger (Discreet when empty, vibrant orange when active) */}
           <button
             type="button"
             onClick={onOpenCart}
-            aria-label={`Abrir carrinho com ${cartCount} itens`}
-            className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-3.5 sm:px-5 py-2 text-xs sm:text-sm font-bold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            aria-label={
+              cartCount === 0
+                ? "Abrir carrinho vazio"
+                : `Abrir carrinho com ${cartCount} ${cartCount === 1 ? "item" : "itens"}`
+            }
+            className={`min-h-[40px] inline-flex items-center gap-2 rounded-full px-3.5 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              cartCount === 0
+                ? "bg-[#141E66] hover:bg-[#1B287D] border border-white/20 text-white/80 font-semibold"
+                : "bg-[#F25C05] hover:bg-[#ff6d1f] text-white font-bold shadow-[0_6px_18px_rgba(242,92,5,0.3)]"
+            }`}
           >
-            <ShoppingBag className="w-4 h-4 shrink-0" />
-            <span>Pedido</span>
-            <span className="tabular-nums rounded-full bg-[#0A1145]/35 px-2 py-0.5 text-[11px] font-extrabold">
-              {cartCount}
-            </span>
-            {cartSubtotal > 0 && (
-              <span className="hidden sm:inline tabular-nums text-xs font-semibold border-l border-white/25 pl-2">
-                {formatBRL(cartSubtotal)}
-              </span>
+            <ShoppingBag
+              className={`w-4 h-4 shrink-0 ${
+                cartCount === 0 ? "text-white/70" : "text-white"
+              }`}
+            />
+            {cartCount === 0 ? (
+              <>
+                <span className="hidden xl:inline text-xs">Carrinho vazio</span>
+                <span className="xl:hidden text-xs">Pedido</span>
+                <span className="tabular-nums rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/80">
+                  0
+                </span>
+              </>
+            ) : (
+              <>
+                <span>Pedido</span>
+                <span className="tabular-nums rounded-full bg-[#0A1145]/35 px-2 py-0.5 text-[11px] font-extrabold">
+                  {cartCount}
+                </span>
+                {cartSubtotal > 0 && (
+                  <span className="hidden sm:inline tabular-nums text-xs font-semibold border-l border-white/25 pl-2">
+                    {formatBRL(cartSubtotal)}
+                  </span>
+                )}
+              </>
             )}
           </button>
 

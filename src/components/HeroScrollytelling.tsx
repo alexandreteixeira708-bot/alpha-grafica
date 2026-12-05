@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, MessageCircle, Layers, Coffee, ShieldCheck, Truck, Instagram } from "lucide-react";
 import { buildWhatsAppUrl, MainCategory } from "../data/catalog";
-
-gsap.registerPlugin(ScrollTrigger);
-ScrollTrigger.config({ ignoreMobileResize: true });
 
 interface HeroScrollytellingProps {
   onExploreCatalog: () => void;
@@ -55,14 +50,7 @@ export function HeroScrollytelling({
   onExploreCatalog,
   onExploreCategory,
 }: HeroScrollytellingProps) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const pinSectionRef = useRef<HTMLElement>(null);
-  const sceneRefs = useRef<(HTMLDivElement | null)[]>([]);
   const mobileCardRefs = useRef<(HTMLElement | null)[]>([]);
-  const progressBarRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  const [hasVideoSource, setHasVideoSource] = useState(false);
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
   const [visibleMobileCards, setVisibleMobileCards] = useState<boolean[]>([
     false,
@@ -70,74 +58,6 @@ export function HeroScrollytelling({
     false,
     false,
   ]);
-
-  // Desktop (>= 1024px): crisp, fast-paced ScrollTrigger pinned scrollytelling
-  useEffect(() => {
-    const mm = gsap.matchMedia();
-
-    mm.add("(min-width: 1024px)", () => {
-      const prefersReducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-
-      if (prefersReducedMotion || !pinSectionRef.current) {
-        return;
-      }
-
-      const tl = gsap.timeline({
-        scrollTrigger: {
-          trigger: pinSectionRef.current,
-          start: "top top",
-          end: "+=55%",
-          pin: true,
-          scrub: 0.35,
-          anticipatePin: 1,
-          invalidateOnRefresh: true,
-          onUpdate: (self) => {
-            const p = self.progress;
-            const nextIdx =
-              p < 0.25 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3;
-            setActiveSceneIndex(nextIdx);
-
-            if (progressBarRef.current) {
-              progressBarRef.current.style.transform = `scaleX(${Math.max(
-                0.08,
-                p
-              )})`;
-            }
-
-            if (
-              videoRef.current &&
-              hasVideoSource &&
-              Number.isFinite(videoRef.current.duration) &&
-              videoRef.current.duration > 0
-            ) {
-              videoRef.current.currentTime = p * videoRef.current.duration;
-            }
-          },
-        },
-      });
-
-      const s0 = sceneRefs.current[0];
-      const s1 = sceneRefs.current[1];
-      const s2 = sceneRefs.current[2];
-      const s3 = sceneRefs.current[3];
-
-      if (s0 && s1 && s2 && s3) {
-        gsap.set([s1, s2, s3], { opacity: 0, scale: 1.04 });
-        gsap.set(s0, { opacity: 1, scale: 1 });
-
-        tl.to(s0, { opacity: 0, scale: 1.03, duration: 0.2 }, 0.16)
-          .to(s1, { opacity: 1, scale: 1, duration: 0.2 }, 0.16)
-          .to(s1, { opacity: 0, scale: 1.03, duration: 0.2 }, 0.42)
-          .to(s2, { opacity: 1, scale: 1, duration: 0.2 }, 0.42)
-          .to(s2, { opacity: 0, scale: 1.03, duration: 0.2 }, 0.68)
-          .to(s3, { opacity: 1, scale: 1, duration: 0.2 }, 0.68);
-      }
-    });
-
-    return () => mm.revert();
-  }, [hasVideoSource]);
 
   // Tablets & Mobile (< 1024px): smooth natural vertical fade-up reveal without scroll-jacking
   useEffect(() => {
@@ -202,27 +122,8 @@ export function HeroScrollytelling({
     };
   }, []);
 
-  const handleSelectScene = (targetIdx: number) => {
-    setActiveSceneIndex(targetIdx);
-    if (progressBarRef.current) {
-      progressBarRef.current.style.transform = `scaleX(${(targetIdx + 1) / SCENES.length})`;
-    }
-    if (!hasVideoSource) {
-      sceneRefs.current.forEach((el, idx) => {
-        if (!el) return;
-        gsap.to(el, {
-          opacity: idx === targetIdx ? 1 : 0,
-          scale: idx === targetIdx ? 1 : 1.04,
-          duration: 0.45,
-          ease: "power2.out",
-          overwrite: "auto",
-        });
-      });
-    }
-  };
-
   return (
-    <div ref={wrapperRef} className="relative z-10 w-full">
+    <div className="relative z-10 w-full">
       {/* TABLET & MOBILE (< 1024px): Fluid Vertical Hero + Stacked 4 Pillars with Fade-Up */}
       <div className="lg:hidden relative z-10 w-full bg-[#0A1145]">
         <section className="relative w-full overflow-hidden">
@@ -349,170 +250,151 @@ export function HeroScrollytelling({
         </section>
       </div>
 
-      {/* DESKTOP (>= 1024px): Compact & Responsive Scrollytelling Pinned Stage */}
+      {/* DESKTOP (>= 1024px): Free-Scrolling Hero with Hover-Interactive 4 Pillars */}
       <section
         id="topo"
-        ref={pinSectionRef}
-        className="hidden lg:flex relative z-10 w-full h-[90dvh] min-h-[600px] max-h-[820px] flex-col justify-between overflow-hidden bg-[#0A1145]"
+        className="hidden lg:flex relative z-10 w-full min-h-[600px] lg:min-h-[82dvh] flex-col justify-between overflow-hidden bg-[#0A1145]"
       >
-      {/* FULL-SCREEN IMMERSIVE MEDIA STAGE (100vw x 100dvh) */}
-      <div className="absolute inset-0 w-full h-full pointer-events-none">
-        {/*
-          Para usar vídeo próprio sincronizado ao scroll, salve em:
-          /public/hero-animation.mp4
-        */}
-        <video
-          ref={videoRef}
-          id="hero-video"
-          src="/hero-animation.mp4"
-          muted
-          playsInline
-          preload="metadata"
-          onLoadedData={() => setHasVideoSource(true)}
-          onError={() => setHasVideoSource(false)}
-          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
-            hasVideoSource ? "opacity-100 z-10" : "opacity-0"
-          }`}
-        />
+        {/* Background Cross-Fading Studio Photos (controlled cleanly by hover/focus, never scroll-jacking) */}
+        <div className="absolute inset-0 w-full h-full pointer-events-none">
+          {SCENES.map((scene, idx) => {
+            const isActive = idx === activeSceneIndex;
+            return (
+              <div
+                key={scene.id}
+                className={`absolute inset-0 w-full h-full transition-[opacity,transform] duration-500 ease-out ${
+                  isActive
+                    ? "opacity-100 scale-100"
+                    : "opacity-0 scale-[1.03]"
+                }`}
+              >
+                <img
+                  src={scene.image}
+                  alt={scene.alt}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
+            );
+          })}
 
-        {/* Full-screen cross-fading studio photo layers */}
-        {!hasVideoSource &&
-          SCENES.map((scene, idx) => (
-            <div
-              key={scene.id}
-              ref={(el) => {
-                sceneRefs.current[idx] = el;
-              }}
-              className="absolute inset-0 w-full h-full will-change-[transform,opacity]"
-              style={{ opacity: idx === 0 ? 1 : 0 }}
-            >
-              <img
-                src={scene.image}
-                alt={scene.alt}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-center"
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 z-20 bg-gradient-to-b from-[#0A1145]/60 via-[#0A1145]/35 to-[#0A1145]/70"
+          />
+        </div>
+
+        {/* Foreground Hero Content */}
+        <div className="relative z-30 flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-28 pb-8 flex flex-col justify-between gap-6">
+          <div className="my-auto max-w-3xl space-y-3.5">
+            <div className="inline-flex items-center rounded-xl bg-[#0A1145] border border-[#F25C05]/70 px-4 py-1.5 text-xs sm:text-[13px] font-bold text-white shadow-[0_8px_22px_rgba(7,12,50,0.45)]">
+              <span>📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto</span>
+            </div>
+
+            <h1 className="font-[family-name:var(--font-display)] text-3xl md:text-[2.65rem] font-bold leading-[1.12] max-w-3xl text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
+              Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
+            </h1>
+
+            <p className="text-sm sm:text-base text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
+              Faça seu orçamento online, personalize seus itens e finalize o pedido direto pelo WhatsApp.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-0.5">
+              <button
+                type="button"
+                onClick={onExploreCatalog}
+                className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
+              >
+                <span>Ver Catálogo & Preços</span>
+                <ArrowDown className="w-4 h-4 shrink-0" />
+              </button>
+
+              <a
+                href={buildWhatsAppUrl(
+                  "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida sobre um pedido."
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
+              >
+                <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
+                <span>Falar no WhatsApp</span>
+              </a>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
+              <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3.5 py-1.5 shadow-sm">
+                ⭐ Atendimento direto e produção rápida • Orçamento na hora
+              </span>
+              <a
+                href="https://instagram.com/grafica.alphaa"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#0A1145] hover:bg-[#F4F6FA] px-3.5 py-1.5 font-bold transition-colors shadow-sm"
+              >
+                <Instagram className="w-3.5 h-3.5 text-[#F25C05] shrink-0" />
+                <span>@grafica.alphaa</span>
+              </a>
+            </div>
+          </div>
+
+          {/* Bottom 4-Pillar Hover-Interactive Shortcut Strip */}
+          <div className="space-y-2.5 pt-1">
+            <div className="w-full h-1 rounded-full bg-white/25 overflow-hidden">
+              <div
+                className="h-full w-full origin-left bg-[#F25C05] transition-transform duration-300 ease-out"
+                style={{
+                  transform: `scaleX(${(activeSceneIndex + 1) / SCENES.length})`,
+                }}
               />
             </div>
-          ))}
 
-        {/* Soft Translucent Blue Overlay — keeps background photos sharp & visible while preserving text contrast */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 z-20 bg-gradient-to-b from-[#0A1145]/60 via-[#0A1145]/35 to-[#0A1145]/65"
-        />
-      </div>
-
-      {/* FOREGROUND HERO CONTENT */}
-      <div className="relative z-30 flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-24 pb-6 flex flex-col justify-between gap-4">
-        <div className="my-auto max-w-3xl space-y-3.5">
-          <div className="inline-flex items-center rounded-xl bg-[#0A1145] border border-[#F25C05]/70 px-4 py-1.5 text-xs sm:text-[13px] font-bold text-white shadow-[0_8px_22px_rgba(7,12,50,0.45)]">
-            <span>📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto</span>
-          </div>
-
-          <h1 className="font-[family-name:var(--font-display)] text-3xl md:text-[2.65rem] font-bold leading-[1.12] max-w-3xl text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
-            Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
-          </h1>
-
-          <p className="text-sm sm:text-base text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
-            Faça seu orçamento online, personalize seus itens e finalize o pedido direto pelo WhatsApp.
-          </p>
-
-          {/* Primary & Secondary Touch-Ready CTAs */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-0.5">
-            <button
-              type="button"
-              onClick={onExploreCatalog}
-              className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
-            >
-              <span>Ver Catálogo & Preços</span>
-              <ArrowDown className="w-4 h-4 shrink-0" />
-            </button>
-
-            <a
-              href={buildWhatsAppUrl(
-                "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida sobre um pedido."
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
-            >
-              <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
-              <span>Falar no WhatsApp</span>
-            </a>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
-            <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3.5 py-1.5 shadow-sm">
-              ⭐ Atendimento direto e produção rápida • Orçamento na hora
-            </span>
-            <a
-              href="https://instagram.com/grafica.alphaa"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#0A1145] hover:bg-[#F4F6FA] px-3.5 py-1.5 font-bold transition-colors shadow-sm"
-            >
-              <Instagram className="w-3.5 h-3.5 text-[#F25C05] shrink-0" />
-              <span>@grafica.alphaa</span>
-            </a>
-          </div>
-        </div>
-
-        {/* Bottom 4-Pillar Scrollytelling Clickable Shortcut Strip */}
-        <div className="space-y-2.5 pt-1">
-          <div className="w-full h-1 rounded-full bg-white/25 overflow-hidden">
-            <div
-              ref={progressBarRef}
-              className="h-full w-full origin-left bg-[#F25C05] transition-transform duration-100"
-              style={{ transform: "scaleX(0.25)" }}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-            {SCENES.map((scene, idx) => {
-              const Icon = scene.icon;
-              const isActive = idx === activeSceneIndex;
-              return (
-                <button
-                  key={scene.id}
-                  type="button"
-                  onMouseEnter={() => handleSelectScene(idx)}
-                  onFocus={() => handleSelectScene(idx)}
-                  onClick={() => onExploreCategory(scene.targetCategory)}
-                  className={`group text-left rounded-2xl p-3 xl:p-3.5 border transition-all cursor-pointer flex flex-col justify-between ${
-                    isActive
-                      ? "bg-[#0A1145] border-2 border-[#F25C05] shadow-[0_10px_28px_rgba(242,92,5,0.28)]"
-                      : "bg-[#0E185C] border-white/25 hover:border-[#F25C05]/80 opacity-95"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? "text-[#F25C05]" : "text-white/85"
-                        }`}
-                      />
-                      <span
-                        className={`text-xs sm:text-sm font-bold truncate ${
-                          isActive ? "text-[#F25C05]" : "text-white"
-                        }`}
-                      >
-                        {scene.badge}
-                      </span>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+              {SCENES.map((scene, idx) => {
+                const Icon = scene.icon;
+                const isActive = idx === activeSceneIndex;
+                return (
+                  <button
+                    key={scene.id}
+                    type="button"
+                    onMouseEnter={() => setActiveSceneIndex(idx)}
+                    onFocus={() => setActiveSceneIndex(idx)}
+                    onClick={() => onExploreCategory(scene.targetCategory)}
+                    className={`group text-left rounded-2xl p-3 xl:p-3.5 border transition-all cursor-pointer flex flex-col justify-between ${
+                      isActive
+                        ? "bg-[#0A1145] border-2 border-[#F25C05] shadow-[0_10px_28px_rgba(242,92,5,0.28)]"
+                        : "bg-[#0E185C] border-white/25 hover:border-[#F25C05]/80 opacity-95"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? "text-[#F25C05]" : "text-white/85"
+                          }`}
+                        />
+                        <span
+                          className={`text-xs sm:text-sm font-bold truncate ${
+                            isActive ? "text-[#F25C05]" : "text-white"
+                          }`}
+                        >
+                          {scene.badge}
+                        </span>
+                      </div>
+                      <p className="hidden sm:block text-xs text-white/90 mt-1 line-clamp-1 leading-snug">
+                        {scene.title}
+                      </p>
                     </div>
-                    <p className="hidden sm:block text-xs text-white/90 mt-1 line-clamp-1 leading-snug">
-                      {scene.title}
-                    </p>
-                  </div>
 
-                  <span className="mt-1.5 inline-flex items-center text-[11px] font-bold text-[#F25C05] group-hover:translate-x-0.5 transition-transform">
-                    Ver itens →
-                  </span>
-                </button>
-              );
-            })}
+                    <span className="mt-1.5 inline-flex items-center text-[11px] font-bold text-[#F25C05] group-hover:translate-x-0.5 transition-transform">
+                      Ver itens →
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
       </section>
     </div>
   );
