@@ -356,7 +356,10 @@ export default function App() {
           />
         ) : (
           <>
-            <HeroScrollytelling onExploreCatalog={scrollToCatalog} />
+            <HeroScrollytelling
+              onExploreCatalog={scrollToCatalog}
+              onExploreCategory={handleSelectFooterCategory}
+            />
 
             <ArtworkPolicyBanner />
 
