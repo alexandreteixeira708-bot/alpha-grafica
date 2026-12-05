@@ -50,22 +50,32 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
   const wrapperRef = useRef<HTMLDivElement>(null);
   const pinSectionRef = useRef<HTMLElement>(null);
   const sceneRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const mobileCardRefs = useRef<(HTMLElement | null)[]>([]);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const [hasVideoSource, setHasVideoSource] = useState(false);
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
+  const [visibleMobileCards, setVisibleMobileCards] = useState<boolean[]>([
+    false,
+    false,
+    false,
+    false,
+  ]);
 
+  // Desktop (>= 1024px): keep GSAP ScrollTrigger pinned scrollytelling intact
   useEffect(() => {
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const mm = gsap.matchMedia();
 
-    if (prefersReducedMotion || !pinSectionRef.current || !wrapperRef.current) {
-      return;
-    }
+    mm.add("(min-width: 1024px)", () => {
+      const prefersReducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
 
-    const ctx = gsap.context(() => {
+      if (prefersReducedMotion || !pinSectionRef.current) {
+        return;
+      }
+
       const tl = gsap.timeline({
         scrollTrigger: {
           trigger: pinSectionRef.current,
@@ -116,10 +126,73 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
           .to(s2, { opacity: 0, scale: 1.04, duration: 0.25 }, 0.75)
           .to(s3, { opacity: 1, scale: 1, duration: 0.25 }, 0.75);
       }
-    }, wrapperRef);
+    });
 
-    return () => ctx.revert();
+    return () => mm.revert();
   }, [hasVideoSource]);
+
+  // Tablets & Mobile (< 1024px): smooth natural vertical fade-up reveal without scroll-jacking
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (prefersReducedMotion || typeof IntersectionObserver === "undefined") {
+      setVisibleMobileCards([true, true, true, true]);
+      return;
+    }
+
+    const revealIndex = (idx: number) => {
+      setVisibleMobileCards((prev) => {
+        if (prev[idx]) return prev;
+        const next = [...prev];
+        next[idx] = true;
+        return next;
+      });
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const idxAttr = entry.target.getAttribute("data-pillar-index");
+          const idx = idxAttr ? Number(idxAttr) : -1;
+          if (idx < 0) return;
+
+          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
+            revealIndex(idx);
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -24px 0px" }
+    );
+
+    mobileCardRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    const handleScrollSafetyCheck = () => {
+      if (window.innerWidth >= 1024) return;
+      mobileCardRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= window.innerHeight * 0.94) {
+          revealIndex(idx);
+          observer.unobserve(el);
+        }
+      });
+    };
+
+    handleScrollSafetyCheck();
+    window.addEventListener("scroll", handleScrollSafetyCheck, { passive: true });
+    window.addEventListener("resize", handleScrollSafetyCheck, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", handleScrollSafetyCheck);
+      window.removeEventListener("resize", handleScrollSafetyCheck);
+    };
+  }, []);
 
   const handleSelectScene = (targetIdx: number) => {
     setActiveSceneIndex(targetIdx);
@@ -142,10 +215,110 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
 
   return (
     <div ref={wrapperRef} className="relative z-10 w-full">
+      {/* TABLET & MOBILE (< 1024px): Fluid Vertical Hero + Stacked 4 Pillars with Fade-Up */}
+      <div className="lg:hidden relative z-10 w-full bg-[#0A1145]">
+        <section className="relative w-full overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none">
+            <img
+              src={SCENES[0].image}
+              alt={SCENES[0].alt}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-center"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-b from-[#0A1145]/75 via-[#0A1145]/55 to-[#0A1145]"
+            />
+          </div>
+
+          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-28 sm:pt-32 pb-10 sm:pb-12 space-y-5">
+            <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-bold leading-tight text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
+              Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
+            </h1>
+
+            <p className="text-sm sm:text-base text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
+              Faça seu orçamento online, personalize seus itens e finalize o pedido direto pelo WhatsApp.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onExploreCatalog}
+                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3.5 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_14px_34px_rgba(242,92,5,0.42)]"
+              >
+                <span>Ver Catálogo & Preços</span>
+                <ArrowDown className="w-4 h-4 shrink-0" />
+              </button>
+
+              <a
+                href={buildWhatsAppUrl(
+                  "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida sobre um pedido."
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145]/60 backdrop-blur-md border border-white/30 hover:border-[#F25C05] px-6 py-3.5 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap"
+              >
+                <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
+                <span>Falar no WhatsApp</span>
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* 4 Pilares Empilhados Verticalmente */}
+        <section
+          aria-label="Nossos 4 Pilares"
+          className="max-w-4xl mx-auto px-4 sm:px-6 pb-10 sm:pb-12 flex flex-col gap-4 sm:gap-5"
+        >
+          {SCENES.map((scene, idx) => {
+            const Icon = scene.icon;
+            const isVisible = visibleMobileCards[idx];
+            return (
+              <article
+                key={scene.id}
+                data-pillar-index={idx}
+                ref={(el) => {
+                  mobileCardRefs.current[idx] = el;
+                }}
+                className={`relative overflow-hidden rounded-2xl min-h-[210px] sm:min-h-[250px] border border-white/15 bg-[#0A1145] shadow-[0_14px_34px_rgba(0,0,0,0.28)] flex flex-col justify-end p-5 sm:p-7 transition-[opacity,transform] duration-500 ease-out will-change-[transform,opacity] ${
+                  isVisible
+                    ? "opacity-100 translate-y-0"
+                    : "opacity-0 translate-y-6"
+                }`}
+              >
+                <img
+                  src={scene.image}
+                  alt={scene.alt}
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#0A1145]/95 via-[#0A1145]/60 to-[#0A1145]/20"
+                />
+
+                <div className="relative z-10 space-y-2">
+                  <div className="flex items-center gap-2 text-[#F25C05]">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="text-xs sm:text-sm font-bold">
+                      {scene.badge}
+                    </span>
+                  </div>
+                  <h2 className="font-[family-name:var(--font-display)] text-xl sm:text-2xl font-bold text-white leading-snug drop-shadow-[0_2px_10px_rgba(10,17,69,0.6)]">
+                    {scene.title}
+                  </h2>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      </div>
+
+      {/* DESKTOP (>= 1024px): Exact Scrollytelling Pinned Stage */}
       <section
         id="topo"
         ref={pinSectionRef}
-        className="relative z-10 w-full min-h-[100dvh] flex flex-col justify-between overflow-hidden bg-[#0A1145]"
+        className="hidden lg:flex relative z-10 w-full min-h-[100dvh] flex-col justify-between overflow-hidden bg-[#0A1145]"
       >
       {/* FULL-SCREEN IMMERSIVE MEDIA STAGE (100vw x 100dvh) */}
       <div className="absolute inset-0 w-full h-full pointer-events-none">
