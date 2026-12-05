@@ -470,13 +470,13 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
       </div>
 
       {/* Card Action Footer: Thumb-Friendly Stepper + Add to Cart */}
-      <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-3 border-t border-[#0A1145]/8 flex items-center gap-2.5">
+      <div className="w-full px-4 sm:px-5 pb-4 sm:pb-5 pt-3 border-t border-[#0A1145]/8 flex items-center gap-2">
         <div className="inline-flex items-center rounded-full border border-[#0A1145]/15 bg-[#F4F6FA] p-0.5 shrink-0">
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
             aria-label="Diminuir quantidade"
-            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
           >
             <Minus className="w-4 h-4" />
           </button>
@@ -490,13 +490,13 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
               const parsed = parseInt(e.target.value, 10);
               setQuantity(Number.isNaN(parsed) || parsed < 1 ? 1 : parsed);
             }}
-            className="w-9 text-center bg-transparent text-xs font-extrabold text-[#0A1145] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className="w-8 text-center bg-transparent text-xs font-extrabold text-[#0A1145] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.min(999, q + 1))}
             aria-label="Aumentar quantidade"
-            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -505,7 +505,7 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
         <button
           type="button"
           onClick={handleAdd}
-          className={`flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3.5 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
             justAdded
               ? "bg-emerald-600"
               : "bg-[#F25C05] hover:bg-[#ff6d1f] shadow-[0_8px_20px_rgba(242,92,5,0.25)]"
@@ -514,15 +514,15 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
           {justAdded ? (
             <>
               <Check className="w-4 h-4 shrink-0" />
-              <span>Adicionado!</span>
+              <span className="truncate">Adicionado!</span>
             </>
           ) : (
-            <>
-              <span>Adicionar</span>
-              <span className="tabular-nums opacity-95 font-bold">
-                · {formatBRL(estimatedTotal)}
+            <span className="truncate tabular-nums">
+              Adicionar ·{" "}
+              <span className="opacity-95 font-bold">
+                {formatBRL(estimatedTotal)}
               </span>
-            </>
+            </span>
           )}
         </button>
       </div>
@@ -777,7 +777,7 @@ export function ProductCatalog({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
             {filteredProducts.map((product) => (
               <CatalogProductCard
                 key={product.id}

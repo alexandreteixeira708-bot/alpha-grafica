@@ -69,8 +69,8 @@ export function Header({
   }, []);
 
   return (
-    <header className="fixed top-0 inset-x-0 z-40 px-3 sm:px-6 pt-3">
-      <div className="max-w-[1360px] mx-auto h-16 md:h-20 px-4 md:px-6 rounded-full glass-nav flex items-center justify-between gap-4 md:gap-8 shadow-[0_12px_36px_rgba(0,0,0,0.32)]">
+    <header className="fixed top-0 inset-x-0 z-40 pt-3 lg:px-6">
+      <div className="max-w-[1360px] mx-3 sm:mx-6 lg:mx-auto h-16 md:h-20 px-4 md:px-6 rounded-full glass-nav flex items-center justify-between gap-3 md:gap-5 xl:gap-8 shadow-[0_12px_36px_rgba(0,0,0,0.32)]">
         {/* Zone 1: Brand SVG */}
         <button
           type="button"
@@ -83,7 +83,7 @@ export function Header({
 
         {/* Zone 2: Concise Single-Line Navigation with Uniform Icons */}
         <nav
-          className="hidden lg:flex items-center gap-4 xl:gap-6 text-xs xl:text-sm font-medium text-white/90"
+          className="hidden lg:flex items-center gap-3.5 xl:gap-6 text-xs xl:text-sm font-medium text-white/90"
           aria-label="Navegação principal"
         >
           <button
@@ -244,7 +244,7 @@ export function Header({
       {mobileMenuOpen && (
         <nav
           aria-label="Menu mobile"
-          className="lg:hidden mt-2 max-w-[1360px] mx-auto rounded-3xl glass-nav p-4 flex flex-col gap-1 text-sm font-semibold text-white shadow-2xl"
+          className="lg:hidden mt-2 max-w-[1360px] mx-3 sm:mx-6 lg:mx-auto rounded-3xl glass-nav p-4 flex flex-col gap-1 text-sm font-semibold text-white shadow-2xl"
         >
           {!isLoggedIn ? (
             <button
