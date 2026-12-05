@@ -7,6 +7,7 @@ import {
   maskBrazilianPhone,
   supabase,
 } from "../lib/supabase";
+import { LogoVertical } from "./LogoVertical";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -45,6 +46,17 @@ export function AuthModal({
   useEffect(() => {
     if (isOpen) {
       setTab(adminOnlyMode ? "login" : initialTab);
+      setErrorMsg(null);
+      setInfoMsg(null);
+    } else {
+      setLoginEmail("");
+      setLoginPassword("");
+      setNome("");
+      setTelefone("");
+      setEmail("");
+      setEndereco("");
+      setBairro("");
+      setPassword("");
       setErrorMsg(null);
       setInfoMsg(null);
     }
@@ -269,6 +281,10 @@ export function AuthModal({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5">
+          <div className="flex justify-center pt-1">
+            <LogoVertical lightText={false} className="w-28 h-auto" />
+          </div>
+
           {checkoutPrompt && !adminOnlyMode && (
             <div className="rounded-2xl bg-[#F25C05]/10 border border-[#F25C05]/30 px-4 py-3 text-xs font-semibold text-[#0A1145]">
               Entre ou crie sua conta rápida para preencher seus dados automaticamente e gerar o pagamento do pedido.

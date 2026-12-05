@@ -155,7 +155,7 @@ function CatalogProductCard({
   );
 
   return (
-    <article className="group flex flex-col justify-between h-full rounded-2xl bg-white border border-[#0A1145]/12 shadow-[0_6px_20px_rgba(10,17,69,0.05)] hover:-translate-y-0.5 hover:border-[#F25C05]/55 hover:shadow-[0_12px_28px_rgba(10,17,69,0.09)] transition-all overflow-hidden">
+    <article className="group flex flex-col h-full rounded-2xl bg-white border border-[#0A1145]/12 shadow-[0_6px_20px_rgba(10,17,69,0.05)] hover:-translate-y-0.5 hover:border-[#F25C05]/55 hover:shadow-[0_12px_28px_rgba(10,17,69,0.09)] transition-all overflow-hidden">
       <div className="flex flex-col flex-1">
         {/* Product Photo + Click-Only Care Button */}
         <div className="relative w-full h-[140px] sm:h-40 shrink-0 overflow-hidden bg-[#E6ECF5] border-b border-[#0A1145]/10">
@@ -221,6 +221,9 @@ function CatalogProductCard({
             )}
           </div>
 
+          </div>
+
+          <div className="mt-auto pt-2 space-y-2">
           {/* Price Block + Compact Bulk Rule */}
           <div className="pt-0.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <div className="flex flex-wrap items-baseline gap-1.5">
@@ -267,10 +270,9 @@ function CatalogProductCard({
               {product.priceRangeNote}
             </div>
           )}
-          </div>
 
           {hasCardSelectors && (
-            <div className="mt-auto pt-2 space-y-2">
+            <div className="space-y-2">
 
           {/* Optional Add-ons (Compact) */}
           {product.addons && product.addons.length > 0 && (
@@ -459,11 +461,12 @@ function CatalogProductCard({
           )}
             </div>
           )}
+          </div>
         </div>
       </div>
 
       {/* Card Action Footer: Thumb-Friendly Stepper + Add to Cart */}
-      <div className="mt-auto w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
+      <div className="w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
         <div className="inline-flex items-center rounded-full border border-[#0A1145]/15 bg-[#F4F6FA] p-0.5 shrink-0">
           <button
             type="button"
@@ -634,7 +637,7 @@ export function ProductCatalog({
             </p>
           </div>
 
-          <div className="scroll-mt-32 w-full lg:w-[400px] relative">
+          <div id="catalogo-busca" className="scroll-mt-32 w-full lg:w-[400px] relative">
             <Search className="w-4 h-4 text-[#0A1145]/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"

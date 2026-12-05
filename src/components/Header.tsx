@@ -14,6 +14,7 @@ import {
   Palette,
   Sparkles,
   MessageCircle,
+  CreditCard,
 } from "lucide-react";
 import { AlphaLogo } from "./AlphaLogo";
 import { formatBRL } from "../data/catalog";
@@ -30,6 +31,7 @@ interface HeaderProps {
   onOpenFormatacaoTI: () => void;
   onOpenAuth: () => void;
   onOpenMyOrders: () => void;
+  onOpenMyCards: () => void;
   onOpenAdmin: () => void;
   onLogout: () => void;
 }
@@ -45,6 +47,7 @@ export function Header({
   onOpenFormatacaoTI,
   onOpenAuth,
   onOpenMyOrders,
+  onOpenMyCards,
   onOpenAdmin,
   onLogout,
 }: HeaderProps) {
@@ -177,6 +180,18 @@ export function Header({
                       <span>Meus Pedidos</span>
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountDropdownOpen(false);
+                        onOpenMyCards();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F4F6FA] transition-colors cursor-pointer text-left"
+                    >
+                      <CreditCard className="w-4 h-4 text-[#F25C05]" />
+                      <span>Meus Cartões</span>
+                    </button>
+
                     {isAdmin && (
                       <button
                         type="button"
@@ -208,7 +223,7 @@ export function Header({
             )}
           </div>
 
-          {/* Primary Cart Trigger (Discreet when empty, vibrant orange when active) */}
+          {/* Primary Cart Trigger (Discreet neutral when empty, highlighted #ED5300 when active) */}
           <button
             type="button"
             onClick={onOpenCart}
@@ -219,20 +234,20 @@ export function Header({
             }
             className={`min-h-[40px] inline-flex items-center gap-2 rounded-full px-3.5 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               cartCount === 0
-                ? "bg-[#141E66] hover:bg-[#1B287D] border border-white/20 text-white/80 font-semibold"
-                : "bg-[#F25C05] hover:bg-[#ff6d1f] text-white font-bold shadow-[0_6px_18px_rgba(242,92,5,0.3)]"
+                ? "bg-white/10 hover:bg-white/15 border border-white/15 text-white/75 font-medium"
+                : "bg-[#ED5300] hover:bg-[#ff6d1f] text-white font-bold shadow-[0_6px_18px_rgba(237,83,0,0.34)]"
             }`}
           >
             <ShoppingBag
               className={`w-4 h-4 shrink-0 ${
-                cartCount === 0 ? "text-white/70" : "text-white"
+                cartCount === 0 ? "text-white/65" : "text-white"
               }`}
             />
             {cartCount === 0 ? (
               <>
-                <span className="hidden xl:inline text-xs">Carrinho vazio</span>
+                <span className="hidden xl:inline text-xs">Carrinho</span>
                 <span className="xl:hidden text-xs">Pedido</span>
-                <span className="tabular-nums rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/80">
+                <span className="tabular-nums rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/75">
                   0
                 </span>
               </>
@@ -298,6 +313,17 @@ export function Header({
                 >
                   <Package className="w-3.5 h-3.5" />
                   <span>Meus Pedidos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenMyCards();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>Meus Cartões</span>
                 </button>
                 {isAdmin && (
                   <button

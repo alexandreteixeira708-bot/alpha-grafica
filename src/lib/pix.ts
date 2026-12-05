@@ -48,7 +48,8 @@ export function generatePixBrCode({
   merchantName?: string;
   merchantCity?: string;
 }): string {
-  const safeName = sanitizeAsciiUpper(merchantName, 25) || "ALPHA GRAFICA";
+  const safeName =
+    sanitizeAsciiUpper(merchantName, 25) || "ALEXANDRE TEIXEIRA DOS SA";
   const safeCity = sanitizeAsciiUpper(merchantCity, 15) || "FORTALEZA";
   const safeTxid =
     txid

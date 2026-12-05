@@ -1,5 +1,5 @@
 import { ArrowUpRight, Instagram, MapPin, MessageCircle, CreditCard, Clock, Lock, Bike } from "lucide-react";
-import { AlphaLogo } from "./AlphaLogo";
+import { LogoVertical } from "./LogoVertical";
 import { MainCategory, buildWhatsAppUrl } from "../data/catalog";
 
 interface FooterSectionProps {
@@ -66,9 +66,9 @@ export function TestimonialsAndFooter({
 
         {/* Institutional 3-Column Footer */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pt-4 border-t border-white/10 items-start">
-          <div className="md:col-span-4 flex flex-col items-start">
-            <AlphaLogo size="footer" theme="dark" />
-            <p className="text-xs sm:text-sm text-[#F4F6FA]/75 mt-2 max-w-xs leading-relaxed">
+          <div className="md:col-span-4 flex flex-col items-center md:items-start text-center md:text-left">
+            <LogoVertical lightText={true} className="w-36 sm:w-40 h-auto" />
+            <p className="text-xs sm:text-sm text-[#F4F6FA]/75 mt-3 max-w-xs leading-relaxed">
               Impressão rápida, personalizados em sublimação, mimos fotográficos, plastificações e serviços digitais com atendimento direto.
             </p>
           </div>
@@ -99,7 +99,7 @@ export function TestimonialsAndFooter({
             <ul className="space-y-2.5 text-xs sm:text-sm text-[#F4F6FA]/80">
               <li className="flex items-start gap-2.5">
                 <CreditCard className="w-4 h-4 text-[#F25C05] shrink-0 mt-0.5" />
-                <span>Pix, Cartão via InfinitePay e Dinheiro.</span>
+                <span>Pix PagBank, Cartão de Crédito/Débito (até 12x) e Dinheiro.</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <Clock className="w-4 h-4 text-[#F25C05] shrink-0 mt-0.5" />

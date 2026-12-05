@@ -123,7 +123,7 @@ export function HeroScrollytelling({
   }, []);
 
   return (
-    <div className="relative z-10 w-full">
+    <div id="topo" className="relative z-10 w-full scroll-mt-24">
       {/* TABLET & MOBILE (< 1024px): Fluid Vertical Hero + Stacked 4 Pillars with Fade-Up */}
       <div className="lg:hidden relative z-10 w-full bg-[#0A1145]">
         <section className="relative w-full overflow-hidden">
@@ -252,7 +252,6 @@ export function HeroScrollytelling({
 
       {/* DESKTOP (>= 1024px): Free-Scrolling Hero with Hover-Interactive 4 Pillars */}
       <section
-        id="topo"
         className="hidden lg:flex relative z-10 w-full min-h-[600px] lg:min-h-[82dvh] flex-col justify-between overflow-hidden bg-[#0A1145]"
       >
         {/* Background Cross-Fading Studio Photos (controlled cleanly by hover/focus, never scroll-jacking) */}

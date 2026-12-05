@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Header } from "./components/Header";
 import { HeroScrollytelling } from "./components/HeroScrollytelling";
 import { ArtworkPolicyBanner } from "./components/ArtworkPolicyBanner";
@@ -20,6 +20,11 @@ import {
   calculateCartItemTotals,
 } from "./data/catalog";
 import { ClienteProfile, isAdminEmail, supabase } from "./lib/supabase";
+import {
+  clearClientSessionCaches,
+  getLastSessionUid,
+  setLastSessionUid,
+} from "./lib/pagbank";
 
 const CART_STORAGE_KEY = "alpha_grafica_cart_v1";
 const NOTES_STORAGE_KEY = "alpha_grafica_notes_v1";
@@ -74,7 +79,23 @@ export default function App() {
   const [checkoutAutoAdvance, setCheckoutAutoAdvance] = useState(false);
 
   const [myOrdersOpen, setMyOrdersOpen] = useState(false);
+  const [myAccountTab, setMyAccountTab] = useState<"orders" | "cards">("orders");
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+
+  const latestAuthUserIdRef = useRef<string | null>(null);
+
+  const resetClientSessionState = () => {
+    clearClientSessionCaches();
+    setUserId(null);
+    setUserEmail(null);
+    setClientProfile(null);
+    setCart([]);
+    setOrderNotes("");
+    setCheckoutAutoAdvance(false);
+    setAdminPanelOpen(false);
+    setMyOrdersOpen(false);
+    setIsCartOpen(false);
+  };
 
   // Load Supabase session & listen to auth state changes
   useEffect(() => {
@@ -85,13 +106,15 @@ export default function App() {
       email: string,
       metadata?: Record<string, unknown>
     ) => {
+      setClientProfile(null);
+
       const { data } = await supabase
         .from("clientes")
         .select("*")
         .eq("id", uid)
         .maybeSingle();
 
-      if (!active) return;
+      if (!active || latestAuthUserIdRef.current !== uid) return;
 
       if (data) {
         setClientProfile(data as ClienteProfile);
@@ -112,7 +135,7 @@ export default function App() {
           .select("*")
           .maybeSingle();
 
-        if (!active) return;
+        if (!active || latestAuthUserIdRef.current !== uid) return;
         setClientProfile((upserted as ClienteProfile) ?? fallbackProfile);
       }
     };
@@ -120,24 +143,63 @@ export default function App() {
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
       const user = data.session?.user;
+      const previousPersistedUid = getLastSessionUid();
+
       if (user && user.email) {
+        if (previousPersistedUid && previousPersistedUid !== user.id) {
+          clearClientSessionCaches();
+          setCart([]);
+          setOrderNotes("");
+        }
+        latestAuthUserIdRef.current = user.id;
+        setLastSessionUid(user.id);
         setUserId(user.id);
         setUserEmail(user.email);
         loadProfileForUser(user.id, user.email, user.user_metadata);
+      } else {
+        if (previousPersistedUid) {
+          clearClientSessionCaches();
+          setCart([]);
+          setOrderNotes("");
+        }
+        latestAuthUserIdRef.current = null;
       }
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         const user = session?.user;
+        const previousUid =
+          latestAuthUserIdRef.current ?? getLastSessionUid();
+
         if (user && user.email) {
+          const isAccountSwitch =
+            Boolean(previousUid) && previousUid !== user.id;
+
+          if (isAccountSwitch) {
+            clearClientSessionCaches();
+            setCart([]);
+            setOrderNotes("");
+            setClientProfile(null);
+            setAdminPanelOpen(false);
+            setMyOrdersOpen(false);
+            setCheckoutAutoAdvance(false);
+          }
+
+          latestAuthUserIdRef.current = user.id;
+          setLastSessionUid(user.id);
           setUserId(user.id);
           setUserEmail(user.email);
           loadProfileForUser(user.id, user.email, user.user_metadata);
         } else {
-          setUserId(null);
-          setUserEmail(null);
-          setClientProfile(null);
+          if (previousUid) {
+            resetClientSessionState();
+          } else {
+            setUserId(null);
+            setUserEmail(null);
+            setClientProfile(null);
+          }
+          latestAuthUserIdRef.current = null;
         }
       }
     );
@@ -150,7 +212,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      if (cart.length > 0) {
+        window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      } else {
+        window.localStorage.removeItem(CART_STORAGE_KEY);
+      }
     } catch {
       // Ignore storage quota errors
     }
@@ -158,7 +224,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(NOTES_STORAGE_KEY, orderNotes);
+      if (orderNotes) {
+        window.localStorage.setItem(NOTES_STORAGE_KEY, orderNotes);
+      } else {
+        window.localStorage.removeItem(NOTES_STORAGE_KEY);
+      }
     } catch {
       // Ignore storage quota errors
     }
@@ -279,12 +349,9 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    latestAuthUserIdRef.current = null;
+    resetClientSessionState();
     await supabase.auth.signOut();
-    setUserId(null);
-    setUserEmail(null);
-    setClientProfile(null);
-    setAdminPanelOpen(false);
-    setMyOrdersOpen(false);
   };
 
   const handleOpenStandardAuth = () => {
@@ -316,7 +383,19 @@ export default function App() {
     profile: ClienteProfile | null,
     email: string
   ) => {
+    const previousUid = latestAuthUserIdRef.current ?? getLastSessionUid();
+
+    if (profile && previousUid && previousUid !== profile.id) {
+      clearClientSessionCaches();
+      setCart([]);
+      setOrderNotes("");
+      setAdminPanelOpen(false);
+      setMyOrdersOpen(false);
+    }
+
     if (profile) {
+      latestAuthUserIdRef.current = profile.id;
+      setLastSessionUid(profile.id);
       setUserId(profile.id);
       setClientProfile(profile);
     }
@@ -344,7 +423,14 @@ export default function App() {
         onNavigateGraficaSection={handleNavigateGraficaSection}
         onOpenFormatacaoTI={handleOpenFormatacaoTI}
         onOpenAuth={handleOpenStandardAuth}
-        onOpenMyOrders={() => setMyOrdersOpen(true)}
+        onOpenMyOrders={() => {
+          setMyAccountTab("orders");
+          setMyOrdersOpen(true);
+        }}
+        onOpenMyCards={() => {
+          setMyAccountTab("cards");
+          setMyOrdersOpen(true);
+        }}
         onOpenAdmin={handleOpenAdminArea}
         onLogout={handleLogout}
       />
@@ -415,9 +501,11 @@ export default function App() {
       />
 
       <MyOrdersModal
+        key={userId ?? "guest"}
         isOpen={myOrdersOpen}
         onClose={() => setMyOrdersOpen(false)}
         userId={userId}
+        initialTab={myAccountTab}
       />
 
       <AdminPanel

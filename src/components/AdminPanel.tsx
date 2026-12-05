@@ -11,18 +11,38 @@ import {
   LogOut,
   Loader2,
   AlertCircle,
+  Settings,
+  CheckCircle2,
+  FileDown,
+  PlayCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { formatBRL } from "../data/catalog";
 import {
   ClienteProfile,
   ORDER_STATUS_OPTIONS,
+  OrderPaymentStatus,
   PedidoRecord,
   formatWhatsAppDirectLink,
   isAdminEmail,
+  normalizeOrderStatus,
   sanitizeCsvCell,
   supabase,
 } from "../lib/supabase";
-import { AlphaLogo } from "./AlphaLogo";
+import {
+  OrderUploadedFileRecord,
+  formatFileSize,
+  getAllOrderLocalMeta,
+  getOrderFile,
+  getPagBankConfig,
+  savePagBankConfig,
+} from "../lib/pagbank";
+import { isSafeHttpsUrl } from "../services/pagbankService";
+import { LogoVertical } from "./LogoVertical";
+import {
+  OrderStatusProgress,
+  getStatusBadgeClasses,
+} from "./OrderStatusProgress";
 
 interface AdminPanelProps {
   isOpen: boolean;
@@ -37,13 +57,36 @@ export function AdminPanel({
   userEmail,
   onLogout,
 }: AdminPanelProps) {
-  const [activeTab, setActiveTab] = useState<"clientes" | "pedidos">("pedidos");
+  const [activeTab, setActiveTab] = useState<
+    "pedidos" | "clientes" | "pagbank"
+  >("pedidos");
   const [clientes, setClientes] = useState<ClienteProfile[]>([]);
   const [pedidos, setPedidos] = useState<PedidoRecord[]>([]);
+  const [statusFilter, setStatusFilter] = useState<
+    "Todos" | OrderPaymentStatus
+  >("Todos");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clientSearch, setClientSearch] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+
+  // Uploaded files per order (IndexedDB + local metadata)
+  const [orderFilesMap, setOrderFilesMap] = useState<
+    Record<string, OrderUploadedFileRecord>
+  >({});
+  const [orderMetaMap, setOrderMetaMap] = useState(() =>
+    getAllOrderLocalMeta()
+  );
+
+  // PagBank settings form
+  const [pixKey, setPixKey] = useState("");
+  const [merchantName, setMerchantName] = useState("");
+  const [merchantCity, setMerchantCity] = useState("");
+  const [publicKey, setPublicKey] = useState("");
+  const [environment, setEnvironment] = useState<"production" | "sandbox">(
+    "production"
+  );
+  const [pagbankSavedMsg, setPagbankSavedMsg] = useState<string | null>(null);
 
   const authorized = isAdminEmail(userEmail);
 
@@ -51,11 +94,35 @@ export function AdminPanel({
     if (!err || typeof err !== "object") {
       return `${label}: ${String(err)}`;
     }
-    const e = err as { code?: string; message?: string; details?: string; hint?: string };
+    const e = err as {
+      code?: string;
+      message?: string;
+      details?: string;
+      hint?: string;
+    };
     const code = e.code ? `[Código: ${e.code}] ` : "[Código: N/A] ";
     const message = e.message || JSON.stringify(err);
     const extra = [e.details, e.hint].filter(Boolean).join(" | ");
-    return extra ? `${label} — ${code}${message} (${extra})` : `${label} — ${code}${message}`;
+    return extra
+      ? `${label} — ${code}${message} (${extra})`
+      : `${label} — ${code}${message}`;
+  };
+
+  const loadOrderAttachments = async (loadedOrders: PedidoRecord[]) => {
+    setOrderMetaMap(getAllOrderLocalMeta());
+    const entries = await Promise.all(
+      loadedOrders.map(async (p) => {
+        const file = await getOrderFile(p.id);
+        return file ? ([p.id, file] as const) : null;
+      })
+    );
+    const nextMap: Record<string, OrderUploadedFileRecord> = {};
+    for (const entry of entries) {
+      if (entry) {
+        nextMap[entry[0]] = entry[1];
+      }
+    }
+    setOrderFilesMap(nextMap);
   };
 
   const loadAdminData = async () => {
@@ -100,7 +167,9 @@ export function AdminPanel({
         console.error("Erro pedidos:", pedidosRes.error);
         errors.push(formatSupabaseError("Tabela pedidos", pedidosRes.error));
       } else {
-        setPedidos((pedidosRes.data as PedidoRecord[]) ?? []);
+        const loadedOrders = (pedidosRes.data as PedidoRecord[]) ?? [];
+        setPedidos(loadedOrders);
+        await loadOrderAttachments(loadedOrders);
       }
 
       if (errors.length > 0) {
@@ -110,7 +179,10 @@ export function AdminPanel({
       }
     } catch (err: unknown) {
       console.error("Exceção ao carregar painel administrativo:", err);
-      const details = formatSupabaseError("Falha ao carregar painel administrativo", err);
+      const details = formatSupabaseError(
+        "Falha ao carregar painel administrativo",
+        err
+      );
       setErrorMsg(
         `Erro de conexão/consulta ao Supabase (verifique RLS se aplicável): ${details}`
       );
@@ -120,7 +192,24 @@ export function AdminPanel({
   };
 
   useEffect(() => {
+    if (!authorized) {
+      setClientes([]);
+      setPedidos([]);
+      setOrderFilesMap({});
+      setOrderMetaMap({});
+      setClientSearch("");
+      setErrorMsg(null);
+      return;
+    }
+
     if (isOpen && authorized) {
+      const cfg = getPagBankConfig();
+      setPixKey(cfg.pixKey);
+      setMerchantName(cfg.merchantName);
+      setMerchantCity(cfg.merchantCity);
+      setPublicKey(cfg.publicKey);
+      setEnvironment(cfg.environment);
+      setPagbankSavedMsg(null);
       loadAdminData();
     }
   }, [isOpen, authorized]);
@@ -134,10 +223,31 @@ export function AdminPanel({
     });
   }, [clientes, clientSearch]);
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const opt of ORDER_STATUS_OPTIONS) {
+      counts[opt] = 0;
+    }
+    for (const p of pedidos) {
+      const normalized = normalizeOrderStatus(p.status_pagamento);
+      counts[normalized] = (counts[normalized] ?? 0) + 1;
+    }
+    return counts;
+  }, [pedidos]);
+
+  const filteredPedidos = useMemo(() => {
+    if (statusFilter === "Todos") return pedidos;
+    return pedidos.filter(
+      (p) => normalizeOrderStatus(p.status_pagamento) === statusFilter
+    );
+  }, [pedidos, statusFilter]);
+
   const totalRevenue = useMemo(
     () =>
       pedidos.reduce(
-        (sum, p) => sum + (Number.isFinite(Number(p.valor_total)) ? Number(p.valor_total) : 0),
+        (sum, p) =>
+          sum +
+          (Number.isFinite(Number(p.valor_total)) ? Number(p.valor_total) : 0),
         0
       ),
     [pedidos]
@@ -168,6 +278,36 @@ export function AdminPanel({
     }
   };
 
+  const handleDownloadCustomerFile = (fileRecord: OrderUploadedFileRecord) => {
+    const url = URL.createObjectURL(fileRecord.blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileRecord.fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSavePagBankSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = savePagBankConfig({
+      pixKey,
+      merchantName,
+      merchantCity,
+      publicKey,
+      environment,
+    });
+    setPixKey(saved.pixKey);
+    setMerchantName(saved.merchantName);
+    setMerchantCity(saved.merchantCity);
+    setPublicKey(saved.publicKey);
+    setEnvironment(saved.environment);
+    setPagbankSavedMsg(
+      "Configurações PagBank atualizadas e aplicadas ao checkout!"
+    );
+  };
+
   const handleExportCsv = () => {
     const headers = ["ID", "Nome", "WhatsApp", "E-mail", "Endereço", "Bairro"];
     const rows = filteredClientes.map((c) => [
@@ -181,9 +321,10 @@ export function AdminPanel({
 
     const csvContent =
       "\uFEFF" +
-      [headers.map(sanitizeCsvCell).join(";"), ...rows.map((r) => r.join(";"))].join(
-        "\n"
-      );
+      [
+        headers.map(sanitizeCsvCell).join(";"),
+        ...rows.map((r) => r.join(";")),
+      ].join("\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -203,14 +344,14 @@ export function AdminPanel({
       aria-modal="true"
       aria-label="Área Profissional — Painel Administrativo"
     >
-      {/* Top Admin Navbar */}
-      <header className="bg-[#0A1145] text-white px-4 sm:px-8 py-3.5 border-b border-white/10 shrink-0">
-        <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <AlphaLogo size="nav" theme="dark" />
-            <div className="hidden sm:block border-l border-white/20 pl-4">
+      {/* Top Admin Header with Centered Vertical Logo */}
+      <header className="bg-[#0A1145] text-white px-4 sm:px-8 py-4 border-b border-white/10 shrink-0">
+        <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-5 text-center sm:text-left">
+            <LogoVertical lightText={true} className="w-24 sm:w-28 h-auto shrink-0" />
+            <div className="sm:border-l sm:border-white/20 sm:pl-4">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#F25C05]">
-                Área Profissional
+                Área Profissional · Gestão Gráfica
               </p>
               <p className="text-xs text-white/80">{userEmail}</p>
             </div>
@@ -222,7 +363,9 @@ export function AdminPanel({
               onClick={loadAdminData}
               className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/20 px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+              />
               <span className="hidden sm:inline">Atualizar</span>
             </button>
 
@@ -307,7 +450,7 @@ export function AdminPanel({
 
           {/* Navigation Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="inline-flex items-center gap-1.5 p-1 rounded-full bg-white border border-[#0A1145]/10 shadow-sm">
+            <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white border border-[#0A1145]/10 shadow-sm">
               <button
                 type="button"
                 onClick={() => setActiveTab("pedidos")}
@@ -332,6 +475,19 @@ export function AdminPanel({
               >
                 <Users className="w-4 h-4" />
                 <span>Clientes Cadastrados ({clientes.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("pagbank")}
+                className={`min-h-[42px] inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  activeTab === "pagbank"
+                    ? "bg-[#0A1145] text-white"
+                    : "text-[#0A1145]/75 hover:text-[#0A1145]"
+                }`}
+              >
+                <Settings className="w-4 h-4" />
+                <span>Configurações PagBank</span>
               </button>
             </div>
           </div>
@@ -426,22 +582,70 @@ export function AdminPanel({
           {/* TAB 2: GESTÃO DE PEDIDOS */}
           {activeTab === "pedidos" && (
             <div className="space-y-4">
+              {/* Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("Todos")}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition-colors cursor-pointer ${
+                    statusFilter === "Todos"
+                      ? "bg-[#0A1145] border-[#0A1145] text-white"
+                      : "bg-white border-[#0A1145]/12 text-[#0A1145]/75 hover:border-[#0A1145]/35"
+                  }`}
+                >
+                  Todos ({pedidos.length})
+                </button>
+                {ORDER_STATUS_OPTIONS.map((opt) => {
+                  const count = statusCounts[opt] ?? 0;
+                  const active = statusFilter === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setStatusFilter(opt)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#F25C05] border-[#F25C05] text-white"
+                          : "bg-white border-[#0A1145]/12 text-[#0A1145]/75 hover:border-[#F25C05]/45"
+                      }`}
+                    >
+                      {opt} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
               {loading && pedidos.length === 0 ? (
                 <div className="rounded-3xl bg-white border border-[#0A1145]/10 py-14 flex items-center justify-center gap-2 text-sm text-[#0A1145]/65">
                   <Loader2 className="w-5 h-5 animate-spin text-[#F25C05]" />
                   <span>Carregando pedidos...</span>
                 </div>
-              ) : pedidos.length === 0 ? (
+              ) : filteredPedidos.length === 0 ? (
                 <div className="rounded-3xl bg-white border border-[#0A1145]/10 py-14 text-center text-sm text-[#0A1145]/65">
-                  Nenhum pedido recebido ainda.
+                  {pedidos.length === 0
+                    ? "Nenhum pedido recebido ainda."
+                    : "Nenhum pedido com este status no momento."}
                 </div>
               ) : (
-                pedidos.map((pedido) => {
+                filteredPedidos.map((pedido) => {
                   const code = String(pedido.id).slice(0, 8).toUpperCase();
                   const items = Array.isArray(pedido.itens) ? pedido.itens : [];
                   const createdLabel = pedido.criado_em
                     ? new Date(pedido.criado_em).toLocaleString("pt-BR")
                     : "";
+                  const normalizedStatus = normalizeOrderStatus(
+                    pedido.status_pagamento
+                  );
+                  const storedFile = orderFilesMap[pedido.id];
+                  const localMeta = orderMetaMap[pedido.id];
+                  const cloudFileUrl = isSafeHttpsUrl(pedido.arquivo_url)
+                    ? (pedido.arquivo_url as string)
+                    : null;
+                  const displayFileName =
+                    pedido.arquivo_nome ||
+                    storedFile?.fileName ||
+                    localMeta?.uploadedFileName ||
+                    null;
 
                   return (
                     <article
@@ -454,6 +658,11 @@ export function AdminPanel({
                             <span className="font-extrabold text-[#F25C05] tabular-nums">
                               Pedido #{code}
                             </span>
+                            {pedido.pagbank_order_id && (
+                              <span className="rounded-full bg-[#0A1145]/8 text-[#0A1145] px-2 py-0.5 text-[10px] font-bold font-mono">
+                                {pedido.pagbank_order_id}
+                              </span>
+                            )}
                             {createdLabel && (
                               <span className="text-[#0A1145]/55 tabular-nums">
                                 · {createdLabel}
@@ -461,6 +670,13 @@ export function AdminPanel({
                             )}
                             <span className="text-[#0A1145]/65">
                               · {pedido.forma_pagamento}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${getStatusBadgeClasses(
+                                normalizedStatus
+                              )}`}
+                            >
+                              {normalizedStatus}
                             </span>
                           </div>
                           <h3 className="font-[family-name:var(--font-display)] font-bold text-base sm:text-lg text-[#0A1145]">
@@ -483,7 +699,7 @@ export function AdminPanel({
 
                           <select
                             aria-label={`Alterar status do pedido ${code}`}
-                            value={pedido.status_pagamento}
+                            value={normalizedStatus}
                             disabled={updatingOrderId === pedido.id}
                             onChange={(e) =>
                               handleStatusChange(pedido.id, e.target.value)
@@ -511,6 +727,98 @@ export function AdminPanel({
                           </a>
                         </div>
                       </div>
+
+                      {/* Visual Workflow Tracker */}
+                      <div className="rounded-2xl bg-[#F4F6FA] border border-[#0A1145]/8 p-3.5">
+                        <OrderStatusProgress status={normalizedStatus} compact />
+                      </div>
+
+                      {/* Quick Action Bar for File Download & Production Start */}
+                      {(cloudFileUrl ||
+                        storedFile ||
+                        displayFileName ||
+                        normalizedStatus ===
+                          "Pago • Aguardando Envio de Arquivo/PDF") && (
+                        <div className="rounded-2xl bg-[#0A1145]/[0.03] border border-[#0A1145]/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                          <div className="text-xs text-[#0A1145]">
+                            {cloudFileUrl ? (
+                              <p className="font-bold">
+                                Arquivo do cliente (Nuvem):{" "}
+                                <span className="text-[#F25C05]">
+                                  {displayFileName || "Arquivo anexado"}
+                                </span>
+                              </p>
+                            ) : storedFile ? (
+                              <p className="font-bold">
+                                Arquivo enviado pelo cliente:{" "}
+                                <span className="text-[#F25C05]">
+                                  {storedFile.fileName}
+                                </span>{" "}
+                                ({formatFileSize(storedFile.fileSize)})
+                              </p>
+                            ) : displayFileName ? (
+                              <p className="font-bold">
+                                Arquivo registrado:{" "}
+                                <span className="text-[#F25C05]">
+                                  {displayFileName}
+                                </span>{" "}
+                                (enviado via WhatsApp)
+                              </p>
+                            ) : (
+                              <p className="font-semibold text-[#0A1145]/75">
+                                Aguardando arquivo do cliente (site / WhatsApp) para iniciar produção.
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {cloudFileUrl ? (
+                              <a
+                                href={cloudFileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download={displayFileName || undefined}
+                                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors"
+                              >
+                                <FileDown className="w-4 h-4 text-[#F25C05]" />
+                                <span>Baixar Arquivo do Cliente</span>
+                              </a>
+                            ) : storedFile ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDownloadCustomerFile(storedFile)
+                                }
+                                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
+                              >
+                                <FileDown className="w-4 h-4 text-[#F25C05]" />
+                                <span>Baixar Arquivo do Cliente</span>
+                              </button>
+                            ) : null}
+
+                            {normalizedStatus ===
+                              "Pago • Aguardando Envio de Arquivo/PDF" && (
+                              <button
+                                type="button"
+                                disabled={updatingOrderId === pedido.id}
+                                onClick={() =>
+                                  handleStatusChange(pedido.id, "Em Produção")
+                                }
+                                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] disabled:opacity-60 text-white text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
+                              >
+                                {updatingOrderId === pedido.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <PlayCircle className="w-4 h-4" />
+                                )}
+                                <span>
+                                  Confirmar Recebimento do Arquivo • Iniciar Produção
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Order Items List */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -563,6 +871,140 @@ export function AdminPanel({
                 })
               )}
             </div>
+          )}
+
+          {/* TAB 3: CONFIGURAÇÕES PAGBANK */}
+          {activeTab === "pagbank" && (
+            <form
+              onSubmit={handleSavePagBankSettings}
+              className="rounded-3xl bg-white border border-[#0A1145]/10 p-5 sm:p-7 shadow-sm max-w-2xl space-y-5"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-[family-name:var(--font-display)] font-extrabold text-lg text-[#0A1145]">
+                    Configurações PagBank (Pix & Cartão)
+                  </h3>
+                  <p className="text-xs text-[#0A1145]/70 mt-0.5">
+                    Provedor padrão ativo: <strong>PagBank</strong>. Ajuste a chave Pix recebedora, titular e chave pública usados automaticamente no checkout.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="pgb-env"
+                    className="block text-xs font-bold text-[#0A1145] mb-1.5"
+                  >
+                    Ambiente
+                  </label>
+                  <select
+                    id="pgb-env"
+                    value={environment}
+                    onChange={(e) =>
+                      setEnvironment(
+                        e.target.value === "sandbox" ? "sandbox" : "production"
+                      )
+                    }
+                    className="w-full min-h-[44px] rounded-xl border border-[#0A1145]/20 bg-[#F4F6FA] px-3.5 py-2 text-sm font-bold text-[#0A1145] focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30"
+                  >
+                    <option value="production">Produção (PagBank Live)</option>
+                    <option value="sandbox">Sandbox (Homologação)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pgb-pix-key"
+                    className="block text-xs font-bold text-[#0A1145] mb-1.5"
+                  >
+                    Chave Pix PagBank
+                  </label>
+                  <input
+                    id="pgb-pix-key"
+                    type="text"
+                    required
+                    value={pixKey}
+                    onChange={(e) => setPixKey(e.target.value)}
+                    placeholder="ea1d3111-49cb-4154-8a98-a8f5a3bd8b59"
+                    className="w-full min-h-[44px] rounded-xl border border-[#0A1145]/20 bg-white px-3.5 py-2 text-sm text-[#0A1145] focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pgb-merchant-name"
+                    className="block text-xs font-bold text-[#0A1145] mb-1.5"
+                  >
+                    Nome do Titular / Favorecido (Pix)
+                  </label>
+                  <input
+                    id="pgb-merchant-name"
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={merchantName}
+                    onChange={(e) => setMerchantName(e.target.value)}
+                    placeholder="Alexandre Teixeira dos Santos"
+                    className="w-full min-h-[44px] rounded-xl border border-[#0A1145]/20 bg-white px-3.5 py-2 text-sm text-[#0A1145] focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pgb-merchant-city"
+                    className="block text-xs font-bold text-[#0A1145] mb-1.5"
+                  >
+                    Cidade do Recebedor (Pix)
+                  </label>
+                  <input
+                    id="pgb-merchant-city"
+                    type="text"
+                    required
+                    maxLength={15}
+                    value={merchantCity}
+                    onChange={(e) => setMerchantCity(e.target.value)}
+                    placeholder="FORTALEZA"
+                    className="w-full min-h-[44px] rounded-xl border border-[#0A1145]/20 bg-white px-3.5 py-2 text-sm text-[#0A1145] focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pgb-public-key"
+                  className="block text-xs font-bold text-[#0A1145] mb-1.5"
+                >
+                  Chave Pública PagBank / Public Key (opcional)
+                </label>
+                <textarea
+                  id="pgb-public-key"
+                  rows={3}
+                  value={publicKey}
+                  onChange={(e) => setPublicKey(e.target.value)}
+                  placeholder="Cole aqui sua Public Key PagBank para criptografia de cartão no navegador (nunca insira chaves privadas ou tokens secretos aqui)."
+                  className="w-full rounded-xl border border-[#0A1145]/20 bg-white px-3.5 py-2.5 text-xs font-mono text-[#0A1145] focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05]"
+                />
+              </div>
+
+              {pagbankSavedMsg && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs font-bold text-emerald-800 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{pagbankSavedMsg}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] text-white text-sm font-extrabold px-6 py-2.5 transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Salvar Configurações PagBank</span>
+              </button>
+            </form>
           )}
         </div>
       </div>
