@@ -1,0 +1,284 @@
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { ArrowDown, MessageCircle, Layers, Coffee, ShieldCheck, Truck } from "lucide-react";
+import { buildWhatsAppUrl } from "../data/catalog";
+
+gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
+
+interface HeroScrollytellingProps {
+  onExploreCatalog: () => void;
+}
+
+const SCENES = [
+  {
+    id: "impressao",
+    badge: "01 · Impressão Rápida",
+    title: "Impressão & Papelaria em Alta Definição",
+    image: "/src/assets/images/cat_printers_copiers_1796420164643.jpg",
+    alt: "Impressoras profissionais produzindo impressões coloridas e preto e branco",
+    icon: Layers,
+  },
+  {
+    id: "personalizados",
+    badge: "02 · Personalizados",
+    title: "Xícaras, Azulejos & Mimos com Sua Arte",
+    image: "/src/assets/images/hero_mug_press_1796416805600.jpg",
+    alt: "Prensagem e sublimação de xícara personalizada com arte exclusiva",
+    icon: Coffee,
+  },
+  {
+    id: "digitais",
+    badge: "03 · Serviços Digitais",
+    title: "Documentos, Gov.br & Suporte Rápido",
+    image: "/src/assets/images/cat_digital_gov_services_1796420163284.jpg",
+    alt: "Atendimento digital, agendamentos e documentos oficiais em estação moderna",
+    icon: ShieldCheck,
+  },
+  {
+    id: "entrega",
+    badge: "04 · Entrega Ágil",
+    title: "Pedido Montado na Hora no WhatsApp",
+    image: "/src/assets/images/hero_coffee_pour_1796416805633.jpg",
+    alt: "Xícara personalizada finalizada com café quente pronta para entrega",
+    icon: Truck,
+  },
+] as const;
+
+export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const pinSectionRef = useRef<HTMLElement>(null);
+  const sceneRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const [hasVideoSource, setHasVideoSource] = useState(false);
+  const [activeSceneIndex, setActiveSceneIndex] = useState(0);
+
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (prefersReducedMotion || !pinSectionRef.current || !wrapperRef.current) {
+      return;
+    }
+
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: pinSectionRef.current,
+          start: "top top",
+          end: "+=140%",
+          pin: true,
+          scrub: 0.65,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            const p = self.progress;
+            const nextIdx =
+              p < 0.25 ? 0 : p < 0.52 ? 1 : p < 0.78 ? 2 : 3;
+            setActiveSceneIndex(nextIdx);
+
+            if (progressBarRef.current) {
+              progressBarRef.current.style.transform = `scaleX(${Math.max(
+                0.08,
+                p
+              )})`;
+            }
+
+            if (
+              videoRef.current &&
+              hasVideoSource &&
+              Number.isFinite(videoRef.current.duration) &&
+              videoRef.current.duration > 0
+            ) {
+              videoRef.current.currentTime = p * videoRef.current.duration;
+            }
+          },
+        },
+      });
+
+      const s0 = sceneRefs.current[0];
+      const s1 = sceneRefs.current[1];
+      const s2 = sceneRefs.current[2];
+      const s3 = sceneRefs.current[3];
+
+      if (s0 && s1 && s2 && s3) {
+        gsap.set([s1, s2, s3], { opacity: 0, scale: 1.05 });
+        gsap.set(s0, { opacity: 1, scale: 1 });
+
+        tl.to(s0, { opacity: 0, scale: 1.04, duration: 0.25 }, 0.2)
+          .to(s1, { opacity: 1, scale: 1, duration: 0.25 }, 0.2)
+          .to(s1, { opacity: 0, scale: 1.04, duration: 0.25 }, 0.48)
+          .to(s2, { opacity: 1, scale: 1, duration: 0.25 }, 0.48)
+          .to(s2, { opacity: 0, scale: 1.04, duration: 0.25 }, 0.75)
+          .to(s3, { opacity: 1, scale: 1, duration: 0.25 }, 0.75);
+      }
+    }, wrapperRef);
+
+    return () => ctx.revert();
+  }, [hasVideoSource]);
+
+  const handleSelectScene = (targetIdx: number) => {
+    setActiveSceneIndex(targetIdx);
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = `scaleX(${(targetIdx + 1) / SCENES.length})`;
+    }
+    if (!hasVideoSource) {
+      sceneRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        gsap.to(el, {
+          opacity: idx === targetIdx ? 1 : 0,
+          scale: idx === targetIdx ? 1 : 1.04,
+          duration: 0.45,
+          ease: "power2.out",
+          overwrite: "auto",
+        });
+      });
+    }
+  };
+
+  return (
+    <div ref={wrapperRef} className="relative z-10 w-full">
+      <section
+        id="topo"
+        ref={pinSectionRef}
+        className="relative z-10 w-full min-h-[100dvh] flex flex-col justify-between overflow-hidden bg-[#0A1145]"
+      >
+      {/* FULL-SCREEN IMMERSIVE MEDIA STAGE (100vw x 100dvh) */}
+      <div className="absolute inset-0 w-full h-full pointer-events-none">
+        {/*
+          Para usar vídeo próprio sincronizado ao scroll, salve em:
+          /public/hero-animation.mp4
+        */}
+        <video
+          ref={videoRef}
+          id="hero-video"
+          src="/hero-animation.mp4"
+          muted
+          playsInline
+          preload="metadata"
+          onLoadedData={() => setHasVideoSource(true)}
+          onError={() => setHasVideoSource(false)}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+            hasVideoSource ? "opacity-100 z-10" : "opacity-0"
+          }`}
+        />
+
+        {/* Full-screen cross-fading studio photo layers */}
+        {!hasVideoSource &&
+          SCENES.map((scene, idx) => (
+            <div
+              key={scene.id}
+              ref={(el) => {
+                sceneRefs.current[idx] = el;
+              }}
+              className="absolute inset-0 w-full h-full will-change-[transform,opacity]"
+              style={{ opacity: idx === 0 ? 1 : 0 }}
+            >
+              <img
+                src={scene.image}
+                alt={scene.alt}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+            </div>
+          ))}
+
+        {/* Soft Translucent Blue Overlay — keeps background photos sharp & visible while preserving text contrast */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 z-20 bg-gradient-to-b from-[#0A1145]/60 via-[#0A1145]/35 to-[#0A1145]/65"
+        />
+      </div>
+
+      {/* FOREGROUND HERO CONTENT */}
+      <div className="relative z-30 flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-24 sm:pt-28 pb-8 flex flex-col justify-between gap-8">
+        <div className="my-auto max-w-3xl space-y-4 sm:space-y-5">
+          <h1 className="font-[family-name:var(--font-display)] text-3xl md:text-5xl font-bold leading-tight max-w-3xl text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
+            Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
+          </h1>
+
+          <p className="text-sm sm:text-base md:text-lg text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
+            Faça seu orçamento online, personalize seus itens e finalize o pedido direto pelo WhatsApp.
+          </p>
+
+          {/* Primary & Secondary Touch-Ready CTAs */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-2">
+            <button
+              type="button"
+              onClick={onExploreCatalog}
+              className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3.5 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_14px_34px_rgba(242,92,5,0.42)]"
+            >
+              <span>Ver Catálogo & Preços</span>
+              <ArrowDown className="w-4 h-4 shrink-0" />
+            </button>
+
+            <a
+              href={buildWhatsAppUrl(
+                "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida sobre um pedido."
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145]/55 backdrop-blur-md border border-white/30 hover:border-[#F25C05] px-6 py-3.5 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
+              <span>Falar no WhatsApp</span>
+            </a>
+          </div>
+        </div>
+
+        {/* Bottom 4-Pillar Scrollytelling Progress Strip */}
+        <div className="space-y-3 pt-2">
+          <div className="w-full h-1 rounded-full bg-white/20 overflow-hidden">
+            <div
+              ref={progressBarRef}
+              className="h-full w-full origin-left bg-[#F25C05] transition-transform duration-100"
+              style={{ transform: "scaleX(0.25)" }}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+            {SCENES.map((scene, idx) => {
+              const Icon = scene.icon;
+              const isActive = idx === activeSceneIndex;
+              return (
+                <button
+                  key={scene.id}
+                  type="button"
+                  onClick={() => handleSelectScene(idx)}
+                  className={`text-left rounded-2xl p-3 sm:p-4 border backdrop-blur-md transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-[#0A1145]/80 border-[#F25C05] shadow-[0_10px_28px_rgba(242,92,5,0.22)]"
+                      : "bg-[#0A1145]/50 border-white/20 hover:border-white/40 opacity-85"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? "text-[#F25C05]" : "text-white/80"
+                      }`}
+                    />
+                    <span
+                      className={`text-xs sm:text-sm font-bold truncate ${
+                        isActive ? "text-[#F25C05]" : "text-white"
+                      }`}
+                    >
+                      {scene.badge}
+                    </span>
+                  </div>
+                  <p className="hidden sm:block text-xs text-white/85 mt-1.5 line-clamp-2 leading-snug">
+                    {scene.title}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      </section>
+    </div>
+  );
+}

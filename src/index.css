@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --color-alpha-navy: #0A1145;
+  --color-alpha-surface: #F4F6FA;
+  --color-alpha-orange: #F25C05;
+  --color-alpha-beige: #f5d6ba;
+
+  --font-display: "Syne", sans-serif;
+  --font-serif-sub: "Fraunces", serif;
+  --font-sans: "Montserrat", sans-serif;
+}
+
+@layer base {
+  :root {
+    --bg-navy: #0A1145;
+    --bg-surface: #F4F6FA;
+    --accent-orange: #F25C05;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: #0A1145;
+    color: #ffffff;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+}
+
+.glass-surface {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.glass-nav {
+  background: rgba(10, 17, 69, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 3D Image Flip for Produtos Personalizados */
+.flip-image-stage {
+  perspective: 1100px;
+}
+
+.flip-image-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flip-image-stage:hover .flip-image-inner {
+    transform: rotateY(180deg);
+  }
+}
+
+.flip-image-stage[data-flipped="true"] .flip-image-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-image-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-image-back {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

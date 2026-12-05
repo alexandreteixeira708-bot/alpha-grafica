@@ -1,0 +1,6 @@
+{
+  "name": "Gráfica Alpha",
+  "description": "Catálogo interativo e estúdio gráfico da Gráfica Alpha — Personalizados, impressões expressas, adesivos sob medida e plastificações.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
