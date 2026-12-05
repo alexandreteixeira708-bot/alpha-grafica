@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowDown, MessageCircle, Layers, Coffee, ShieldCheck, Truck } from "lucide-react";
+import { ArrowDown, MessageCircle, Layers, Coffee, ShieldCheck, Truck, Instagram } from "lucide-react";
 import { buildWhatsAppUrl } from "../data/catalog";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -232,6 +232,10 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
           </div>
 
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-28 sm:pt-32 pb-10 sm:pb-12 space-y-5">
+            <div className="inline-flex items-center rounded-xl bg-[#0A1145] border border-[#F25C05]/70 px-3.5 py-2 text-xs sm:text-[13px] font-bold text-white shadow-[0_8px_20px_rgba(7,12,50,0.45)]">
+              <span>📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto</span>
+            </div>
+
             <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-bold leading-tight text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
               Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
             </h1>
@@ -244,7 +248,7 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
               <button
                 type="button"
                 onClick={onExploreCatalog}
-                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3.5 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_14px_34px_rgba(242,92,5,0.42)]"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3.5 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
               >
                 <span>Ver Catálogo & Preços</span>
                 <ArrowDown className="w-4 h-4 shrink-0" />
@@ -256,10 +260,25 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145]/60 backdrop-blur-md border border-white/30 hover:border-[#F25C05] px-6 py-3.5 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3.5 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
               >
                 <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
                 <span>Falar no WhatsApp</span>
+              </a>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs sm:text-[13px] font-semibold text-white">
+              <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3 py-1.5 shadow-sm">
+                ⭐ Atendimento direto e produção rápida • Orçamento na hora
+              </span>
+              <a
+                href="https://instagram.com/grafica.alphaa"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#0A1145] hover:bg-[#F4F6FA] px-3 py-1.5 font-bold transition-colors shadow-sm"
+              >
+                <Instagram className="w-3.5 h-3.5 text-[#F25C05] shrink-0" />
+                <span>@grafica.alphaa</span>
               </a>
             </div>
           </div>
@@ -370,6 +389,10 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
       {/* FOREGROUND HERO CONTENT */}
       <div className="relative z-30 flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-24 sm:pt-28 pb-8 flex flex-col justify-between gap-8">
         <div className="my-auto max-w-3xl space-y-4 sm:space-y-5">
+          <div className="inline-flex items-center rounded-xl bg-[#0A1145] border border-[#F25C05]/70 px-4 py-2 text-xs sm:text-[13px] font-bold text-white shadow-[0_8px_22px_rgba(7,12,50,0.45)]">
+            <span>📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto</span>
+          </div>
+
           <h1 className="font-[family-name:var(--font-display)] text-3xl md:text-5xl font-bold leading-tight max-w-3xl text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
             Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
           </h1>
@@ -379,11 +402,11 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
           </p>
 
           {/* Primary & Secondary Touch-Ready CTAs */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-1">
             <button
               type="button"
               onClick={onExploreCatalog}
-              className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3.5 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_14px_34px_rgba(242,92,5,0.42)]"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3.5 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
             >
               <span>Ver Catálogo & Preços</span>
               <ArrowDown className="w-4 h-4 shrink-0" />
@@ -395,17 +418,32 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145]/55 backdrop-blur-md border border-white/30 hover:border-[#F25C05] px-6 py-3.5 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3.5 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
             >
               <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
               <span>Falar no WhatsApp</span>
+            </a>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs sm:text-[13px] font-semibold text-white">
+            <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3.5 py-1.5 shadow-sm">
+              ⭐ Atendimento direto e produção rápida • Orçamento na hora
+            </span>
+            <a
+              href="https://instagram.com/grafica.alphaa"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#0A1145] hover:bg-[#F4F6FA] px-3.5 py-1.5 font-bold transition-colors shadow-sm"
+            >
+              <Instagram className="w-3.5 h-3.5 text-[#F25C05] shrink-0" />
+              <span>@grafica.alphaa</span>
             </a>
           </div>
         </div>
 
         {/* Bottom 4-Pillar Scrollytelling Progress Strip */}
         <div className="space-y-3 pt-2">
-          <div className="w-full h-1 rounded-full bg-white/20 overflow-hidden">
+          <div className="w-full h-1 rounded-full bg-white/25 overflow-hidden">
             <div
               ref={progressBarRef}
               className="h-full w-full origin-left bg-[#F25C05] transition-transform duration-100"
@@ -422,16 +460,16 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
                   key={scene.id}
                   type="button"
                   onClick={() => handleSelectScene(idx)}
-                  className={`text-left rounded-2xl p-3 sm:p-4 border backdrop-blur-md transition-all cursor-pointer ${
+                  className={`text-left rounded-2xl p-3 sm:p-4 border transition-all cursor-pointer ${
                     isActive
-                      ? "bg-[#0A1145]/80 border-[#F25C05] shadow-[0_10px_28px_rgba(242,92,5,0.22)]"
-                      : "bg-[#0A1145]/50 border-white/20 hover:border-white/40 opacity-85"
+                      ? "bg-[#0A1145] border-2 border-[#F25C05] shadow-[0_10px_28px_rgba(242,92,5,0.28)]"
+                      : "bg-[#0E185C] border-white/25 hover:border-white/50 opacity-95"
                   }`}
                 >
                   <div className="flex items-center gap-2">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        isActive ? "text-[#F25C05]" : "text-white/80"
+                        isActive ? "text-[#F25C05]" : "text-white/85"
                       }`}
                     />
                     <span
@@ -442,7 +480,7 @@ export function HeroScrollytelling({ onExploreCatalog }: HeroScrollytellingProps
                       {scene.badge}
                     </span>
                   </div>
-                  <p className="hidden sm:block text-xs text-white/85 mt-1.5 line-clamp-2 leading-snug">
+                  <p className="hidden sm:block text-xs text-white/90 mt-1.5 line-clamp-2 leading-snug">
                     {scene.title}
                   </p>
                 </button>

@@ -30,17 +30,13 @@
 }
 
 .glass-surface {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #141e66;
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .glass-nav {
-  background: rgba(10, 17, 69, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0a1145;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -51,7 +47,7 @@
   scrollbar-width: none;
 }
 
-/* 3D Image Flip for Produtos Personalizados */
+/* 3D Image Flip helper (manual click-only when used) */
 .flip-image-stage {
   perspective: 1100px;
 }
@@ -62,12 +58,6 @@
   height: 100%;
   transform-style: preserve-3d;
   transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .flip-image-stage:hover .flip-image-inner {
-    transform: rotateY(180deg);
-  }
 }
 
 .flip-image-stage[data-flipped="true"] .flip-image-inner {

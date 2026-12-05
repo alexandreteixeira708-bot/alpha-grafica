@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   X,
@@ -12,7 +12,6 @@ import {
   Palette,
   Star,
   Info,
-  RotateCcw,
   Gift,
 } from "lucide-react";
 import {
@@ -53,9 +52,14 @@ function normalizeText(value: string): string {
 interface CatalogProductCardProps {
   product: CatalogProduct;
   onAddToCart: ProductCatalogProps["onAddToCart"];
+  onOpenCareModal: (product: CatalogProduct, tips: string[]) => void;
 }
 
-function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
+function CatalogProductCard({
+  product,
+  onAddToCart,
+  onOpenCareModal,
+}: CatalogProductCardProps) {
   const [quantity, setQuantity] = useState(1);
   const [artworkChoice, setArtworkChoice] = useState<ArtworkChoice | null>(
     null
@@ -65,7 +69,6 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
   const [artworkError, setArtworkError] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
-  const [isFlipped, setIsFlipped] = useState(false);
 
   const careInstructions = getCareInstructionsForProduct(product);
   const { unitPrice, bulkApplied } = getEffectiveUnitPrice(product, quantity);
@@ -126,10 +129,10 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
         loading="lazy"
         referrerPolicy="no-referrer"
         onError={() => setImageFailed(true)}
-        className="w-full h-44 object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        className="w-full h-[140px] sm:h-40 object-cover transition-transform duration-500 group-hover:scale-[1.03]"
       />
     ) : (
-      <div className="w-full h-44 px-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-[#EAF0FA] to-[#DCE6F7]">
+      <div className="w-full h-[140px] sm:h-40 px-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-[#EAF0FA] to-[#DCE6F7]">
         <span className="text-[11px] font-bold text-[#F25C05]">
           {product.category}
         </span>
@@ -139,77 +142,35 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
       </div>
     );
 
+  const shortGiftLabel = (id: GiftBoxChoice): string => {
+    if (id === "none") return "Sem caixa";
+    if (id === "stock") return "Pronta";
+    return "Personalizada";
+  };
+
   return (
-    <article className="group flex flex-col justify-between rounded-3xl bg-white border border-[#0A1145]/10 shadow-[0_6px_24px_rgba(10,17,69,0.05)] hover:-translate-y-0.5 hover:border-[#F25C05]/50 hover:shadow-[0_14px_34px_rgba(10,17,69,0.09)] transition-all overflow-hidden">
+    <article className="group flex flex-col justify-between rounded-2xl bg-white border border-[#0A1145]/12 shadow-[0_6px_20px_rgba(10,17,69,0.05)] hover:-translate-y-0.5 hover:border-[#F25C05]/55 hover:shadow-[0_12px_28px_rgba(10,17,69,0.09)] transition-all overflow-hidden">
       <div>
-        {/* Realistic Commercial Photo (with 3D Flip exclusively on Produtos Personalizados) */}
-        {careInstructions ? (
-          <div
-            className="flip-image-stage relative w-full h-44 bg-[#E6ECF5] border-b border-[#0A1145]/10"
-            data-flipped={isFlipped ? "true" : "false"}
-          >
-            <div className="flip-image-inner">
-              {/* Front Face: Photo + Discreet Mobile/Desktop Info Button */}
-              <div className="flip-image-face overflow-hidden bg-[#E6ECF5]">
-                {renderImageContent()}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsFlipped(true);
-                  }}
-                  aria-label={`Ver cuidados com ${product.name}`}
-                  className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-full bg-[#0A1145]/85 hover:bg-[#0A1145] text-white backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold shadow-sm transition-colors cursor-pointer"
-                >
-                  <Info className="w-3 h-3 text-[#F25C05]" />
-                  <span>Cuidados</span>
-                </button>
-              </div>
+        {/* Product Photo + Click-Only Care Button */}
+        <div className="relative w-full h-[140px] sm:h-40 overflow-hidden bg-[#E6ECF5] border-b border-[#0A1145]/10">
+          {renderImageContent()}
+          {careInstructions && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenCareModal(product, careInstructions);
+              }}
+              aria-label={`Ver cuidados com ${product.name}`}
+              className="group/care absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-full bg-[#0A1145] hover:bg-[#F25C05] text-white border border-white/25 px-2.5 py-1 text-[11px] font-bold shadow-md transition-colors cursor-pointer"
+            >
+              <Info className="w-3 h-3 text-[#F25C05] group-hover/care:text-white transition-colors" />
+              <span>Cuidados</span>
+            </button>
+          )}
+        </div>
 
-              {/* Back Face: Clean White Care Guide Card */}
-              <div className="flip-image-face flip-image-back bg-white border-b border-[#0A1145]/10 p-3.5 flex flex-col justify-between overflow-y-auto">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#0A1145]/10">
-                    <h4 className="font-[family-name:var(--font-display)] font-extrabold text-xs text-[#0A1145] flex items-center gap-1.5">
-                      <Info className="w-3.5 h-3.5 text-[#F25C05] shrink-0" />
-                      <span>Cuidados com o Produto</span>
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsFlipped(false);
-                      }}
-                      aria-label="Voltar para a foto do produto"
-                      className="inline-flex items-center gap-1 rounded-full bg-[#F4F6FA] hover:bg-[#0A1145]/10 text-[#0A1145] px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer shrink-0"
-                    >
-                      <RotateCcw className="w-2.5 h-2.5" />
-                      <span>Foto</span>
-                    </button>
-                  </div>
-
-                  <ul className="space-y-1 text-[11px] leading-[1.32] text-[#0A1145]/85">
-                    {careInstructions.map((tip, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className="w-1.5 h-1.5 rounded-full bg-[#F25C05] shrink-0 mt-1.5"
-                        />
-                        <span>{tip}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="relative w-full h-44 overflow-hidden bg-[#E6ECF5] border-b border-[#0A1145]/10">
-            {renderImageContent()}
-          </div>
-        )}
-
-        <div className="p-4 sm:p-5 space-y-3">
+        <div className="p-3.5 sm:p-4 space-y-2">
           {/* Clean Unboxed Metadata */}
           <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#0A1145]/60">
             <span className="truncate">
@@ -225,240 +186,112 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
 
           {/* Product Name & Description */}
           <div>
-            <h3 className="font-[family-name:var(--font-display)] font-bold text-base text-[#0A1145] leading-snug">
+            <h3 className="font-[family-name:var(--font-display)] font-bold text-sm sm:text-[15px] text-[#0A1145] leading-snug">
               {product.name}
             </h3>
             {product.description && (
-              <p className="text-xs text-[#0A1145]/70 mt-1.5 leading-relaxed">
+              <p className="text-[11px] text-[#0A1145]/75 mt-1 leading-snug">
                 {product.description}
               </p>
             )}
-            {product.includesStand && (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                <span>✓ Já acompanha o suporte (pezinhos)</span>
-              </div>
-            )}
-            {product.highlights && product.highlights.length > 0 && (
-              <div className="mt-2 flex flex-col items-start gap-1.5">
-                {product.highlights.map((badge) => (
-                  <div
+            {(product.includesStand ||
+              (product.highlights && product.highlights.length > 0)) && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {product.includesStand && (
+                  <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    ✓ Já acompanha o suporte (pezinhos)
+                  </span>
+                )}
+                {product.highlights?.map((badge) => (
+                  <span
                     key={badge}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
+                    className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
                   >
-                    <span>{badge}</span>
-                  </div>
+                    {badge}
+                  </span>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Price Block */}
-          <div className="pt-1 flex flex-wrap items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-[#0A1145] tabular-nums">
-              {formatBRL(unitPrice)}
-            </span>
-            {bulkApplied && (
-              <span className="text-sm font-semibold line-through text-[#0A1145]/40 tabular-nums">
-                {formatBRL(product.price)}
+          {/* Price Block + Compact Bulk Rule */}
+          <div className="pt-0.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <span className="text-xl sm:text-2xl font-extrabold text-[#0A1145] tabular-nums">
+                {formatBRL(unitPrice)}
               </span>
-            )}
-            {product.priceUnitLabel && (
-              <span className="text-xs font-semibold text-[#0A1145]/60">
-                / {product.priceUnitLabel}
+              {bulkApplied && (
+                <span className="text-xs font-semibold line-through text-[#0A1145]/40 tabular-nums">
+                  {formatBRL(product.price)}
+                </span>
+              )}
+              {product.priceUnitLabel && (
+                <span className="text-[11px] font-semibold text-[#0A1145]/60">
+                  / {product.priceUnitLabel}
+                </span>
+              )}
+            </div>
+
+            {product.bulkDiscount && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold border tabular-nums ${
+                  bulkApplied
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                    : "bg-[#F4F6FA] border-[#0A1145]/10 text-[#0A1145]/80"
+                }`}
+              >
+                <Tag
+                  className={`w-3 h-3 shrink-0 ${
+                    bulkApplied ? "text-emerald-600" : "text-[#F25C05]"
+                  }`}
+                />
+                {bulkApplied
+                  ? "Atacado aplicado!"
+                  : `${product.bulkDiscount.minQty}+ un.: ${formatBRL(
+                      product.bulkDiscount.discountedUnitPrice
+                    )}`}
               </span>
             )}
           </div>
 
           {/* Price Range Warning */}
           {product.priceRangeNote && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-[11px] font-medium text-amber-900">
+            <div className="rounded-lg bg-amber-50 border border-amber-200/80 px-2.5 py-1 text-[10px] font-medium text-amber-900 leading-snug">
               {product.priceRangeNote}
             </div>
           )}
 
-          {/* Bulk Discount Rule & Live Status */}
-          {product.bulkDiscount && (
-            <div
-              className={`rounded-xl px-3 py-2 text-xs font-semibold flex items-center gap-2 border transition-colors ${
-                bulkApplied
-                  ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                  : "bg-[#F4F6FA] border-[#0A1145]/10 text-[#0A1145]/80"
-              }`}
-            >
-              <Tag
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  bulkApplied ? "text-emerald-600" : "text-[#F25C05]"
-                }`}
-              />
-              {bulkApplied ? (
-                <span>Desconto por quantidade aplicado!</span>
-              ) : (
-                <span className="tabular-nums">
-                  A partir de {product.bulkDiscount.minQty} un.:{" "}
-                  <strong className="text-[#F25C05]">
-                    {formatBRL(product.bulkDiscount.discountedUnitPrice)}/un.
-                  </strong>
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Optional Add-ons (Touch-friendly min-h-44px) */}
+          {/* Optional Add-ons (Compact) */}
           {product.addons && product.addons.length > 0 && (
-            <div className="space-y-2 pt-1">
-              <p className="text-[11px] font-bold text-[#0A1145]/65">
+            <div className="space-y-1 pt-0.5">
+              <p className="text-[10px] font-bold text-[#0A1145]/65">
                 Adicionais opcionais
               </p>
-              {product.addons.map((addon) => {
-                const checked = selectedAddonIds.includes(addon.id);
-                return (
-                  <label
-                    key={addon.id}
-                    className={`min-h-[44px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
-                      checked
-                        ? "border-[#F25C05] bg-[#F25C05]/[0.06]"
-                        : "border-[#0A1145]/12 bg-[#F4F6FA]/70 hover:border-[#0A1145]/25"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleAddon(addon.id)}
-                      className="accent-[#F25C05] w-4 h-4 rounded shrink-0 cursor-pointer"
-                    />
-                    <span className="leading-snug text-[#0A1145]">
-                      <span className="font-semibold">{addon.label}</span>
-                      {addon.priceNote && (
-                        <span className="block text-[11px] text-[#0A1145]/65 mt-0.5 tabular-nums">
-                          {addon.priceNote}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Mandatory Artwork Selection (if requerArte === true) */}
-          {product.requerArte && (
-            <div className="space-y-2 pt-1">
-              <p className="text-[11px] font-bold text-[#0A1145]">
-                Arte do produto <span className="text-[#F25C05]">*</span>
-              </p>
-
-              <div className="space-y-1.5">
-                <label
-                  className={`min-h-[44px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
-                    artworkChoice === "ready"
-                      ? "border-[#0A1145] bg-[#0A1145]/[0.05]"
-                      : "border-[#0A1145]/12 bg-[#F4F6FA]/70 hover:border-[#0A1145]/30"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name={`artwork-${product.id}`}
-                    checked={artworkChoice === "ready"}
-                    onChange={() => {
-                      setArtworkChoice("ready");
-                      setArtworkError(false);
-                    }}
-                    className="accent-[#0A1145] w-4 h-4 shrink-0 cursor-pointer"
-                  />
-                  <span className="text-[#0A1145] leading-snug">
-                    <span className="font-semibold">
-                      Já tenho minha arte pronta
-                    </span>{" "}
-                    <span className="font-bold text-emerald-700 tabular-nums">
-                      (+ R$ 0,00)
-                    </span>
-                  </span>
-                </label>
-
-                <label
-                  className={`min-h-[44px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
-                    artworkChoice === "create"
-                      ? "border-[#F25C05] bg-[#F25C05]/[0.08]"
-                      : "border-[#0A1145]/12 bg-[#F4F6FA]/70 hover:border-[#F25C05]/45"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name={`artwork-${product.id}`}
-                    checked={artworkChoice === "create"}
-                    onChange={() => {
-                      setArtworkChoice("create");
-                      setArtworkError(false);
-                    }}
-                    className="accent-[#F25C05] w-4 h-4 shrink-0 cursor-pointer"
-                  />
-                  <span className="text-[#0A1145] leading-snug">
-                    <span className="font-semibold inline-flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-[#F25C05]" />
-                      Preciso que criem a arte do zero
-                    </span>
-                    <span className="block text-[11px] font-semibold text-[#F25C05] mt-0.5 tabular-nums">
-                      + R$ 10,00 — sujeito a ajuste conforme complexidade
-                    </span>
-                  </span>
-                </label>
-              </div>
-
-              {artworkError && (
-                <p className="text-xs font-semibold text-red-600 flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  Selecione uma opção de arte antes de adicionar.
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Optional Gift Box Selector for Mugs / Xícaras (Right below artwork option) */}
-          {product.hasGiftBoxOptions && (
-            <div className="space-y-2 pt-1">
-              <p className="text-[11px] font-bold text-[#0A1145] flex items-center gap-1.5">
-                <Gift className="w-3.5 h-3.5 text-[#F25C05]" />
-                <span>Adicionar Caixinha para Presente?</span>
-              </p>
-
-              <div className="space-y-1.5">
-                {GIFT_BOX_OPTIONS.map((opt) => {
-                  const selected = giftBoxChoice === opt.id;
+              <div className="space-y-1">
+                {product.addons.map((addon) => {
+                  const checked = selectedAddonIds.includes(addon.id);
                   return (
                     <label
-                      key={opt.id}
-                      className={`min-h-[40px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
-                        selected
-                          ? opt.unitPrice > 0
-                            ? "border-[#F25C05] bg-[#F25C05]/[0.07]"
-                            : "border-[#0A1145] bg-[#0A1145]/[0.05]"
-                          : "border-[#0A1145]/12 bg-[#F4F6FA]/70 hover:border-[#0A1145]/25"
+                      key={addon.id}
+                      className={`min-h-[36px] flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                        checked
+                          ? "border-[#F25C05] bg-[#F25C05]/[0.07]"
+                          : "border-[#0A1145]/12 bg-[#F4F6FA] hover:border-[#0A1145]/25"
                       }`}
                     >
                       <input
-                        type="radio"
-                        name={`giftbox-${product.id}`}
-                        checked={selected}
-                        onChange={() => setGiftBoxChoice(opt.id)}
-                        className="accent-[#F25C05] w-4 h-4 shrink-0 cursor-pointer"
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleAddon(addon.id)}
+                        className="accent-[#F25C05] w-3.5 h-3.5 rounded shrink-0 cursor-pointer"
                       />
-                      <span className="text-[#0A1145] leading-snug flex-1">
-                        <span className="font-semibold">{opt.label}</span>{" "}
-                        <span
-                          className={`font-bold tabular-nums ${
-                            opt.unitPrice === 0
-                              ? "text-[#0A1145]/60"
-                              : "text-[#F25C05]"
-                          }`}
-                        >
-                          {opt.unitPrice === 0
-                            ? "(+ R$ 0,00)"
-                            : `(+ ${formatBRL(opt.unitPrice)}/un.${
-                                quantity > 1
-                                  ? ` · ${formatBRL(opt.unitPrice * quantity)}`
-                                  : ""
-                              })`}
-                        </span>
+                      <span className="leading-tight text-[#0A1145] flex-1 flex flex-wrap items-baseline justify-between gap-1">
+                        <span className="font-semibold">{addon.label}</span>
+                        {addon.priceNote && (
+                          <span className="text-[10px] font-bold text-[#0A1145]/65 tabular-nums">
+                            {addon.priceNote}
+                          </span>
+                        )}
                       </span>
                     </label>
                   );
@@ -466,19 +299,166 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
               </div>
             </div>
           )}
+
+          {/* Mandatory Compact Side-by-Side Artwork Selector */}
+          {product.requerArte && (
+            <div className="space-y-1 pt-0.5">
+              <p className="text-[11px] font-bold text-[#0A1145]">
+                Arte do produto <span className="text-[#F25C05]">*</span>
+              </p>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={artworkChoice === "ready"}
+                  onClick={() => {
+                    setArtworkChoice("ready");
+                    setArtworkError(false);
+                  }}
+                  className={`min-h-[40px] rounded-xl border px-2.5 py-1.5 text-left transition-all cursor-pointer flex flex-col justify-center ${
+                    artworkChoice === "ready"
+                      ? "border-[#0A1145] bg-[#0A1145] text-white shadow-sm"
+                      : "border-[#0A1145]/15 bg-[#F4F6FA] text-[#0A1145] hover:border-[#0A1145]/35"
+                  }`}
+                >
+                  <span className="text-[11px] font-bold leading-tight truncate">
+                    Já tenho arte
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold tabular-nums leading-tight mt-0.5 ${
+                      artworkChoice === "ready"
+                        ? "text-emerald-300"
+                        : "text-emerald-700"
+                    }`}
+                  >
+                    + R$ 0,00
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={artworkChoice === "create"}
+                  onClick={() => {
+                    setArtworkChoice("create");
+                    setArtworkError(false);
+                  }}
+                  className={`min-h-[40px] rounded-xl border px-2.5 py-1.5 text-left transition-all cursor-pointer flex flex-col justify-center ${
+                    artworkChoice === "create"
+                      ? "border-[#F25C05] bg-[#F25C05] text-white shadow-sm"
+                      : "border-[#0A1145]/15 bg-[#F4F6FA] text-[#0A1145] hover:border-[#F25C05]/50"
+                  }`}
+                >
+                  <span className="text-[11px] font-bold leading-tight inline-flex items-center gap-1 truncate">
+                    <Sparkles
+                      className={`w-3 h-3 shrink-0 ${
+                        artworkChoice === "create"
+                          ? "text-white"
+                          : "text-[#F25C05]"
+                      }`}
+                    />
+                    <span className="truncate">Criar do zero</span>
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold tabular-nums leading-tight mt-0.5 ${
+                      artworkChoice === "create"
+                        ? "text-white/95"
+                        : "text-[#F25C05]"
+                    }`}
+                  >
+                    + R$ 10,00*
+                  </span>
+                </button>
+              </div>
+
+              {artworkChoice === "create" && (
+                <p className="text-[10px] font-medium text-[#F25C05] leading-tight">
+                  * Valor inicial, sujeito a ajuste conforme complexidade.
+                </p>
+              )}
+
+              {artworkError && (
+                <p className="text-[11px] font-semibold text-red-600 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  Selecione uma opção de arte antes de adicionar.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Compact Side-by-Side Gift Box Selector for Mugs / Xícaras */}
+          {product.hasGiftBoxOptions && (
+            <div className="space-y-1 pt-0.5">
+              <p className="text-[11px] font-bold text-[#0A1145] flex items-center gap-1">
+                <Gift className="w-3 h-3 text-[#F25C05] shrink-0" />
+                <span>Caixinha para Presente</span>
+              </p>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {GIFT_BOX_OPTIONS.map((opt) => {
+                  const selected = giftBoxChoice === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      title={opt.label}
+                      aria-label={`${opt.label} (${
+                        opt.unitPrice === 0
+                          ? "+ R$ 0,00"
+                          : `+ ${formatBRL(opt.unitPrice)}/un.`
+                      })`}
+                      aria-pressed={selected}
+                      onClick={() => setGiftBoxChoice(opt.id)}
+                      className={`min-h-[38px] rounded-xl border px-1.5 py-1.5 text-center transition-all cursor-pointer flex flex-col items-center justify-center ${
+                        selected
+                          ? opt.unitPrice > 0
+                            ? "border-[#F25C05] bg-[#F25C05] text-white shadow-sm"
+                            : "border-[#0A1145] bg-[#0A1145] text-white shadow-sm"
+                          : "border-[#0A1145]/15 bg-[#F4F6FA] text-[#0A1145] hover:border-[#0A1145]/35"
+                      }`}
+                    >
+                      <span className="text-[10px] sm:text-[11px] font-bold leading-tight truncate max-w-full">
+                        {shortGiftLabel(opt.id)}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold tabular-nums leading-tight mt-0.5 ${
+                          selected
+                            ? "text-white/95"
+                            : opt.unitPrice === 0
+                              ? "text-[#0A1145]/60"
+                              : "text-[#F25C05]"
+                        }`}
+                      >
+                        {opt.unitPrice === 0
+                          ? "+ R$ 0"
+                          : `+ R$ ${opt.unitPrice}/un`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {selectedGiftBoxOption &&
+                selectedGiftBoxOption.unitPrice > 0 &&
+                quantity > 1 && (
+                  <p className="text-[10px] font-semibold text-[#F25C05] tabular-nums">
+                    {selectedGiftBoxOption.label}: +{" "}
+                    {formatBRL(giftBoxTotal)} para {quantity} un.
+                  </p>
+                )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Card Action Footer: Thumb-Friendly Stepper + Add to Cart */}
-      <div className="w-full px-4 sm:px-5 pb-4 sm:pb-5 pt-3 border-t border-[#0A1145]/8 flex items-center gap-2">
+      <div className="w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
         <div className="inline-flex items-center rounded-full border border-[#0A1145]/15 bg-[#F4F6FA] p-0.5 shrink-0">
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
             aria-label="Diminuir quantidade"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
           >
-            <Minus className="w-4 h-4" />
+            <Minus className="w-3.5 h-3.5" />
           </button>
           <input
             type="number"
@@ -490,25 +470,25 @@ function CatalogProductCard({ product, onAddToCart }: CatalogProductCardProps) {
               const parsed = parseInt(e.target.value, 10);
               setQuantity(Number.isNaN(parsed) || parsed < 1 ? 1 : parsed);
             }}
-            className="w-8 text-center bg-transparent text-xs font-extrabold text-[#0A1145] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className="w-7 text-center bg-transparent text-xs font-extrabold text-[#0A1145] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.min(999, q + 1))}
             aria-label="Aumentar quantidade"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <button
           type="button"
           onClick={handleAdd}
-          className={`flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
+          className={`flex-1 min-w-0 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full py-2 px-3 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
             justAdded
               ? "bg-emerald-600"
-              : "bg-[#F25C05] hover:bg-[#ff6d1f] shadow-[0_8px_20px_rgba(242,92,5,0.25)]"
+              : "bg-[#F25C05] hover:bg-[#ff6d1f] shadow-[0_8px_18px_rgba(242,92,5,0.25)]"
           }`}
         >
           {justAdded ? (
@@ -537,6 +517,21 @@ export function ProductCatalog({
 }: ProductCatalogProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSubcategory, setActiveSubcategory] = useState<string>("Todas");
+  const [careModalData, setCareModalData] = useState<{
+    product: CatalogProduct;
+    tips: string[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!careModalData) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCareModalData(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [careModalData]);
 
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {
@@ -783,11 +778,89 @@ export function ProductCatalog({
                 key={product.id}
                 product={product}
                 onAddToCart={onAddToCart}
+                onOpenCareModal={(item, tips) =>
+                  setCareModalData({ product: item, tips })
+                }
               />
             ))}
           </div>
         )}
       </div>
+
+      {/* Lightweight Click-Only Care Instructions Modal */}
+      {careModalData && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="care-modal-title"
+          onClick={() => setCareModalData(null)}
+          className="fixed inset-0 z-50 bg-[#0A1145]/75 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white text-[#0A1145] border border-[#0A1145]/15 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 px-5 py-4 bg-[#0A1145] text-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <Info className="w-4 h-4 text-[#F25C05] shrink-0" />
+                <h3
+                  id="care-modal-title"
+                  className="font-[family-name:var(--font-display)] font-bold text-sm sm:text-base truncate"
+                >
+                  Cuidados com o Produto
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCareModalData(null)}
+                aria-label="Fechar orientações de cuidados"
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#0A1145]/10">
+                <img
+                  src={careModalData.product.image}
+                  alt={careModalData.product.name}
+                  referrerPolicy="no-referrer"
+                  className="w-14 h-14 rounded-xl object-cover border border-[#0A1145]/10 shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-[#F25C05]">
+                    {careModalData.product.subcategory}
+                  </p>
+                  <p className="font-[family-name:var(--font-display)] font-bold text-sm text-[#0A1145] leading-snug">
+                    {careModalData.product.name}
+                  </p>
+                </div>
+              </div>
+
+              <ul className="space-y-2.5 text-xs sm:text-sm text-[#0A1145]/85 leading-relaxed">
+                {careModalData.tips.map((tip, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full bg-[#F25C05] shrink-0 mt-1.5"
+                    />
+                    <span>{tip}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <button
+                type="button"
+                onClick={() => setCareModalData(null)}
+                className="w-full min-h-[44px] rounded-full bg-[#0A1145] hover:bg-[#141E66] text-white text-sm font-bold transition-colors cursor-pointer"
+              >
+                Entendi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

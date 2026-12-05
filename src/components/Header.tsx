@@ -145,7 +145,7 @@ export function Header({
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-[#141E66] hover:bg-[#1B287D] border border-white/25 px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
                 <User className="w-4 h-4 text-[#F25C05]" />
                 <span>Entrar / Cadastrar</span>
@@ -156,7 +156,7 @@ export function Header({
                   type="button"
                   onClick={() => setAccountDropdownOpen((prev) => !prev)}
                   aria-expanded={accountDropdownOpen}
-                  className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-white/12 hover:bg-white/20 border border-white/25 px-4 py-2 text-xs sm:text-sm font-bold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-[#141E66] hover:bg-[#1B287D] border border-white/25 px-4 py-2 text-xs sm:text-sm font-bold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <User className="w-4 h-4 text-[#F25C05]" />
                   <span>Olá, {firstName || "Cliente"}</span>
