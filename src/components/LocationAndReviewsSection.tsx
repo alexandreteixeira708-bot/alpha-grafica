@@ -65,9 +65,7 @@ export function LocationAndReviewsSection({
       });
 
       if (error) {
-        setErrorMessage(
-          "Não foi possível salvar sua avaliação agora. Tente novamente em instantes."
-        );
+        setErrorMessage(error);
         return;
       }
 
@@ -77,6 +75,10 @@ export function LocationAndReviewsSection({
       setComentario("");
       setSuccessMessage("Obrigado pela sua avaliação!");
       await onReviewSubmitted();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Erro inesperado ao salvar avaliação."
+      );
     } finally {
       setSubmitting(false);
     }

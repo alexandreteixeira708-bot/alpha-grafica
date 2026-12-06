@@ -237,18 +237,33 @@ export async function fetchAvaliacoes(): Promise<{
   data: AvaliacaoRecord[];
   error: string | null;
 }> {
-  const orderColumns = ["criado_em", "created_at", "id"] as const;
+  const attempts = [
+    {
+      selectCols:
+        "id, cliente_nome, produto_comprado, estrelas, comentario, criado_em",
+      orderCol: "criado_em",
+    },
+    {
+      selectCols:
+        "id, cliente_nome, produto_comprado, estrelas, comentario, created_at",
+      orderCol: "created_at",
+    },
+    {
+      selectCols: "id, cliente_nome, produto_comprado, estrelas, comentario",
+      orderCol: "id",
+    },
+  ] as const;
 
-  for (const col of orderColumns) {
+  for (const attempt of attempts) {
     const { data, error } = await supabase
       .from("avaliacoes")
-      .select("*")
+      .select(attempt.selectCols)
       .not("comentario", "is", null)
       .neq("comentario", "")
-      .order(col, { ascending: false });
+      .order(attempt.orderCol, { ascending: false });
 
     if (!error) {
-      const cleaned = ((data ?? []) as AvaliacaoRecord[]).filter(
+      const cleaned = ((data ?? []) as unknown as AvaliacaoRecord[]).filter(
         (item) => (item.comentario ?? "").trim().length > 0
       );
       return { data: cleaned, error: null };
@@ -257,9 +272,9 @@ export async function fetchAvaliacoes(): Promise<{
     const msg = (error.message ?? "").toLowerCase();
     const isMissingColumn =
       error.code === "42703" ||
-      msg.includes(`.${col}`) ||
-      msg.includes(`"${col}"`) ||
-      msg.includes(`'${col}'`);
+      msg.includes(`.${attempt.orderCol}`) ||
+      msg.includes(`"${attempt.orderCol}"`) ||
+      msg.includes(`'${attempt.orderCol}'`);
 
     if (!isMissingColumn) {
       return { data: [], error: error.message };
@@ -268,7 +283,7 @@ export async function fetchAvaliacoes(): Promise<{
 
   const { data, error } = await supabase
     .from("avaliacoes")
-    .select("*")
+    .select("cliente_nome, produto_comprado, estrelas, comentario")
     .not("comentario", "is", null)
     .neq("comentario", "");
 
@@ -276,7 +291,7 @@ export async function fetchAvaliacoes(): Promise<{
     return { data: [], error: error.message };
   }
 
-  const cleaned = ((data ?? []) as AvaliacaoRecord[]).filter(
+  const cleaned = ((data ?? []) as unknown as AvaliacaoRecord[]).filter(
     (item) => (item.comentario ?? "").trim().length > 0
   );
   return { data: cleaned, error: null };
