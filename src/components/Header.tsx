@@ -76,80 +76,80 @@ export function Header({
   }, []);
 
   return (
-    <header className="fixed top-0 inset-x-0 z-40 pt-3 lg:px-6">
-      <div className="max-w-[1360px] mx-3 sm:mx-6 lg:mx-auto h-16 md:h-20 px-4 md:px-6 rounded-full glass-nav flex items-center justify-between gap-3 md:gap-5 xl:gap-8 shadow-[0_12px_36px_rgba(0,0,0,0.32)]">
+    <header className="fixed top-0 inset-x-0 z-40 pt-3 px-3 sm:px-5 lg:px-6">
+      <div className="max-w-[1440px] mx-auto h-16 md:h-20 px-3.5 sm:px-5 xl:px-6 rounded-full glass-nav flex items-center justify-between gap-2 lg:gap-3 xl:gap-4 shadow-[0_12px_36px_rgba(0,0,0,0.32)]">
         {/* Zone 1: Brand SVG */}
         <button
           type="button"
           onClick={() => onNavigateGraficaSection("topo")}
           aria-label="Alpha Gráfica — Início"
-          className="whitespace-nowrap shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-[#F25C05] cursor-pointer"
+          className="whitespace-nowrap shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-[#F25C05] cursor-pointer [&>div]:p-1.5 [&>div]:sm:p-2"
         >
           <AlphaLogo size="nav" theme="dark" />
         </button>
 
         {/* Zone 2: Concise Single-Line Navigation with Uniform Icons */}
         <nav
-          className="hidden lg:flex items-center gap-3 xl:gap-5 text-xs xl:text-sm font-medium text-white/90"
+          className="hidden lg:flex flex-1 min-w-0 items-center justify-center gap-2.5 xl:gap-3.5 2xl:gap-5 text-xs xl:text-[13px] font-medium text-white/90"
           aria-label="Navegação principal"
         >
           <button
             type="button"
             onClick={() => onNavigateGraficaSection("topo")}
-            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+            className="flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
-            <Home className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <Home className="hidden xl:block w-3.5 h-3.5 2xl:w-4 2xl:h-4 text-[#F25C05] shrink-0" />
             <span>Início</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateGraficaSection("quem-somos")}
-            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+            className="flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
-            <Store className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <Store className="hidden xl:block w-3.5 h-3.5 2xl:w-4 2xl:h-4 text-[#F25C05] shrink-0" />
             <span>Quem Somos</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateGraficaSection("catalogo")}
-            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+            className="flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
-            <LayoutGrid className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <LayoutGrid className="hidden xl:block w-3.5 h-3.5 2xl:w-4 2xl:h-4 text-[#F25C05] shrink-0" />
             <span>Catálogo</span>
           </button>
           <button
             type="button"
             onClick={onOpenFormatacaoTI}
             aria-current={isTiTabActive ? "page" : undefined}
-            className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               isTiTabActive
                 ? "text-[#F25C05] font-bold"
                 : "text-white/90 hover:text-[#F25C05]"
             }`}
           >
-            <Laptop className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <Laptop className="hidden xl:block w-3.5 h-3.5 2xl:w-4 2xl:h-4 text-[#F25C05] shrink-0" />
             <span>Formatação & TI</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateGraficaSection("design-redes-sociais")}
-            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+            className="flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
-            <Palette className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <Palette className="hidden xl:block w-3.5 h-3.5 2xl:w-4 2xl:h-4 text-[#F25C05] shrink-0" />
             <span>Design Digital</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateGraficaSection("rodape")}
-            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+            className="flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
-            <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <MessageCircle className="hidden xl:block w-3.5 h-3.5 2xl:w-4 2xl:h-4 text-[#F25C05] shrink-0" />
             <span>Atendimento</span>
           </button>
         </nav>
 
         {/* Zone 3: Search (mobile <768px), Auth & Primary Cart Action */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Mobile Search Shortcut (< 768px) */}
           <button
             type="button"
@@ -169,9 +169,9 @@ export function Header({
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-[#141E66] hover:bg-[#1B287D] border border-white/25 px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-[#141E66] hover:bg-[#1B287D] border border-white/25 px-3 xl:px-3.5 py-2 text-xs xl:text-[13px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
-                <User className="w-4 h-4 text-[#F25C05]" />
+                <User className="w-4 h-4 text-[#F25C05] shrink-0" />
                 <span>Entrar / Cadastrar</span>
               </button>
             ) : (
@@ -180,11 +180,11 @@ export function Header({
                   type="button"
                   onClick={() => setAccountDropdownOpen((prev) => !prev)}
                   aria-expanded={accountDropdownOpen}
-                  className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-[#141E66] hover:bg-[#1B287D] border border-white/25 px-4 py-2 text-xs sm:text-sm font-bold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="min-h-[40px] max-w-[155px] xl:max-w-[180px] inline-flex items-center gap-1.5 rounded-full bg-[#141E66] hover:bg-[#1B287D] border border-white/25 px-3 xl:px-3.5 py-2 text-xs xl:text-[13px] font-bold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
-                  <User className="w-4 h-4 text-[#F25C05]" />
-                  <span>Olá, {firstName || "Cliente"}</span>
-                  <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                  <User className="w-4 h-4 text-[#F25C05] shrink-0" />
+                  <span className="truncate">Olá, {firstName || "Cliente"}</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-80 shrink-0" />
                 </button>
 
                 {accountDropdownOpen && (
@@ -253,7 +253,7 @@ export function Header({
                 ? "Abrir carrinho vazio"
                 : `Abrir carrinho com ${cartCount} ${cartCount === 1 ? "item" : "itens"}`
             }
-            className={`min-h-[40px] inline-flex items-center gap-2 rounded-full px-3.5 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-full px-3 xl:px-3.5 py-2 text-xs xl:text-[13px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               cartCount === 0
                 ? "bg-white/10 hover:bg-white/15 border border-white/15 text-white/75 font-medium"
                 : "bg-[#ED5300] hover:bg-[#ff6d1f] text-white font-bold shadow-[0_6px_18px_rgba(237,83,0,0.34)]"
@@ -275,11 +275,11 @@ export function Header({
             ) : (
               <>
                 <span>Pedido</span>
-                <span className="tabular-nums rounded-full bg-[#0A1145]/35 px-2 py-0.5 text-[11px] font-extrabold">
+                <span className="tabular-nums rounded-full bg-[#0A1145]/35 px-1.5 py-0.5 text-[11px] font-extrabold">
                   {cartCount}
                 </span>
                 {cartSubtotal > 0 && (
-                  <span className="hidden sm:inline tabular-nums text-xs font-semibold border-l border-white/25 pl-2">
+                  <span className="hidden sm:inline tabular-nums text-xs font-semibold border-l border-white/25 pl-1.5">
                     {formatBRL(cartSubtotal)}
                   </span>
                 )}
