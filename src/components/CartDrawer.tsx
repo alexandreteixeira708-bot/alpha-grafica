@@ -23,8 +23,6 @@ import {
   Clock,
   ShieldCheck,
   UploadCloud,
-  FileText,
-  ExternalLink,
   Laptop,
   MapPin,
 } from "lucide-react";
@@ -52,8 +50,6 @@ import {
   supabase,
 } from "../lib/supabase";
 import {
-  ALLOWED_UPLOAD_EXTENSIONS,
-  MAX_ORDER_FILE_SIZE_BYTES,
   PIX_EXPIRATION_MINUTES,
   SavedCardToken,
   addSavedCardToken,
@@ -62,10 +58,8 @@ import {
   formatCardExpiryMask,
   formatCardNumberMask,
   formatCpfMask,
-  formatFileSize,
   getPagBankConfig,
   getSavedCards,
-  isAllowedUploadFile,
   saveOrderLocalMeta,
   validateCardExpiry,
   validateCardLuhnOrLength,
@@ -74,15 +68,12 @@ import {
 import {
   CreatePagBankChargePedidoPayload,
   criarCobrancaPagBank,
-  enviarBriefingArtePedido,
   isSafeHttpOrDataImageUrl,
-  isSafeHttpsUrl,
-  notificarArquivoEnviadoDono,
-  uploadArquivoClienteStorage,
   verificarStatusPagamentoPagBank,
 } from "../services/pagbankService";
 import { notificarPedidoDinheiroTelegram } from "../services/telegramService";
 import { OrderStatusProgress } from "./OrderStatusProgress";
+import { OrderFileUploadPanel } from "./OrderFileUploadModal";
 
 type PaymentMethod = "pix" | "card" | "cash";
 type CardModality = "credit" | "debit";
@@ -239,21 +230,8 @@ export function CartDrawer({
   const [confirmedUploadedFileName, setConfirmedUploadedFileName] = useState<
     string | null
   >(null);
-  const [inlineSelectedFile, setInlineSelectedFile] = useState<File | null>(
-    null
-  );
-  const [inlineUploading, setInlineUploading] = useState(false);
-  const [inlineUploadError, setInlineUploadError] = useState<string | null>(
-    null
-  );
-  const [inlineUploadSuccess, setInlineUploadSuccess] = useState(false);
-  const [inlineBriefingText, setInlineBriefingText] = useState("");
-  const [inlineBriefingSuccess, setInlineBriefingSuccess] = useState(false);
-  const [inlineBriefingSubmittedText, setInlineBriefingSubmittedText] =
-    useState("");
 
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
-  const inlineFileInputRef = useRef<HTMLInputElement>(null);
   const prevUserIdRef = useRef<string | null>(userId);
   const hydratedForUserIdRef = useRef<string | null>(null);
 
@@ -294,13 +272,6 @@ export function CartDrawer({
     setConfirmedTotal(0);
     setConfirmedUploadedFileUrl(null);
     setConfirmedUploadedFileName(null);
-    setInlineSelectedFile(null);
-    setInlineUploading(false);
-    setInlineUploadError(null);
-    setInlineUploadSuccess(false);
-    setInlineBriefingText("");
-    setInlineBriefingSuccess(false);
-    setInlineBriefingSubmittedText("");
   };
 
   // Isolate checkout & card state whenever user logs out or switches account
@@ -769,104 +740,6 @@ export function CartDrawer({
     }
   };
 
-  const handleInlineFilePick = (file: File | undefined | null) => {
-    if (!file) return;
-    setInlineUploadError(null);
-    setInlineUploadSuccess(false);
-
-    if (!isAllowedUploadFile(file.name)) {
-      setInlineUploadError(
-        `Formato não aceito. Envie ${ALLOWED_UPLOAD_EXTENSIONS.join(", ")}.`
-      );
-      return;
-    }
-
-    if (file.size > MAX_ORDER_FILE_SIZE_BYTES) {
-      setInlineUploadError("Arquivo muito grande. O limite máximo é de 50 MB.");
-      return;
-    }
-
-    setInlineSelectedFile(file);
-  };
-
-  const handleInlineSendFile = async () => {
-    if (!confirmedOrderId || !inlineSelectedFile || inlineUploading) return;
-    setInlineUploading(true);
-    setInlineUploadError(null);
-
-    try {
-      const uploaded = await uploadArquivoClienteStorage(
-        confirmedOrderId,
-        inlineSelectedFile
-      );
-      setConfirmedUploadedFileUrl(uploaded.arquivoUrl);
-      setConfirmedUploadedFileName(uploaded.arquivoNome);
-      setInlineSelectedFile(null);
-      setInlineUploadSuccess(true);
-
-      await notificarArquivoEnviadoDono(
-        confirmedOrderId,
-        uploaded.arquivoUrl,
-        confirmedOrderSnapshot ?? undefined
-      );
-    } catch (err: unknown) {
-      setInlineUploadError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível enviar o arquivo. Tente novamente."
-      );
-    } finally {
-      setInlineUploading(false);
-    }
-  };
-
-  const handleInlineSendBriefing = async () => {
-    if (!confirmedOrderId || inlineUploading) return;
-    const cleanText = inlineBriefingText.trim();
-    if (cleanText.length < 10) {
-      setInlineUploadError(
-        "Digite os detalhes da sua arte com pelo menos 10 caracteres."
-      );
-      return;
-    }
-
-    setInlineUploading(true);
-    setInlineUploadError(null);
-
-    try {
-      let optionalLink: string | null = isSafeHttpsUrl(confirmedUploadedFileUrl)
-        ? confirmedUploadedFileUrl
-        : null;
-
-      if (inlineSelectedFile) {
-        const uploaded = await uploadArquivoClienteStorage(
-          confirmedOrderId,
-          inlineSelectedFile
-        );
-        optionalLink = uploaded.arquivoUrl;
-        setConfirmedUploadedFileUrl(uploaded.arquivoUrl);
-        setConfirmedUploadedFileName(uploaded.arquivoNome);
-        setInlineSelectedFile(null);
-      }
-
-      await enviarBriefingArtePedido(confirmedOrderId, cleanText, {
-        linkArquivo: optionalLink,
-        fallbackPedido: confirmedOrderSnapshot ?? undefined,
-      });
-
-      setInlineBriefingSubmittedText(cleanText);
-      setInlineBriefingSuccess(true);
-    } catch (err: unknown) {
-      setInlineUploadError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível enviar as especificações da arte. Tente novamente."
-      );
-    } finally {
-      setInlineUploading(false);
-    }
-  };
-
   const handleConfirmOrder = async () => {
     setSubmitError(null);
 
@@ -1261,8 +1134,8 @@ export function CartDrawer({
         lines.push(`${idx + 1}. *${item.quantity}x ${product.name}*`);
         lines.push(
           `   • Unitário: ${formatBRL(totals.unitPrice)}${
-            totals.bulkApplied ? " _(desconto atacado aplicado)_" : ""
-          }`
+            product.category === "Impressões & Xerox" ? " / por folha" : ""
+          }${totals.bulkApplied ? " _(desconto atacado aplicado)_" : ""}`
         );
         if (customLines && customLines.length > 0) {
           customLines.forEach((line) => {
@@ -1371,13 +1244,6 @@ export function CartDrawer({
       setConfirmedTotal(finalAmount);
       setConfirmedUploadedFileUrl(null);
       setConfirmedUploadedFileName(null);
-      setInlineSelectedFile(null);
-      setInlineUploading(false);
-      setInlineUploadError(null);
-      setInlineUploadSuccess(false);
-      setInlineBriefingText("");
-      setInlineBriefingSuccess(false);
-      setInlineBriefingSubmittedText("");
       onClearCart();
       setStep("confirmed");
     } catch {
@@ -1529,9 +1395,11 @@ export function CartDrawer({
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-bold text-[#0A1145] tabular-nums">
                         {formatBRL(totals.unitPrice)}
-                        {product.priceUnitLabel
-                          ? ` / ${product.priceUnitLabel}`
-                          : " / un."}
+                        {product.category === "Impressões & Xerox"
+                          ? " / por folha"
+                          : product.priceUnitLabel
+                            ? ` / ${product.priceUnitLabel}`
+                            : " / un."}
                       </span>
                       {totals.bulkApplied && (
                         <>
@@ -2535,6 +2403,86 @@ export function CartDrawer({
               />
             </div>
 
+            {/* CAIXA IMEDIATA PÓS-PEDIDO (Produtos Gráficos & Personalizados em QUALQUER forma de pagamento vs TI Exclusivo) */}
+            {confirmedStatus !== "Expirado" &&
+              (confirmedIsTiOnly ||
+              isTiOnlyOrder(confirmedOrderSnapshot?.itens ?? []) ? (
+                (confirmedIsPaid ||
+                  isCashPaymentMethod(confirmedPaymentLabel)) && (
+                  <div className="w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3 shadow-md border-2 border-emerald-500/50">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                        <Laptop className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                          Formatação & TI Confirmada
+                        </span>
+                        <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
+                          Agende a entrega ou envio do seu aparelho
+                        </h4>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-[#0A1145]/85 leading-relaxed bg-[#F4F6FA] rounded-xl px-3.5 py-3 border border-[#0A1145]/10">
+                      {isCashPaymentMethod(confirmedPaymentLabel)
+                        ? "Seu pedido foi registrado para pagamento na retirada!"
+                        : "Seu pagamento foi aprovado!"}{" "}
+                      Para realizar o serviço do{" "}
+                      <strong className="text-[#0A1145]">
+                        Pedido #{confirmedOrderCode}
+                      </strong>
+                      , agende a entrega do aparelho em nossa unidade no{" "}
+                      <strong className="text-[#0A1145]">Bairro Ancuri</strong>{" "}
+                      (Rua Flor de Santana, 1016) ou o envio via{" "}
+                      <strong className="text-[#0A1145]">Uber / 99 Moto</strong>{" "}
+                      informando o número do pedido.
+                    </p>
+
+                    <div className="flex items-start gap-2 text-[11px] text-[#0A1145]/75 px-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#F25C05] shrink-0 mt-0.5" />
+                      <span>
+                        Informe o código <strong>#{confirmedOrderCode}</strong> ao falar com nossa equipe técnica.
+                      </span>
+                    </div>
+
+                    <a
+                      href={buildWhatsAppUrl(
+                        buildTiOrderWhatsAppMessage({
+                          orderCode: confirmedOrderCode,
+                          itemsSummary: confirmedItemsSummary,
+                        })
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" />
+                      <span>Agendar Entrega / Envio no WhatsApp</span>
+                    </a>
+
+                    <p className="text-[10px] text-[#0A1145]/55 truncate">
+                      Serviços: {confirmedItemsSummary}
+                    </p>
+                  </div>
+                )
+              ) : (
+                <OrderFileUploadPanel
+                  variant="inline"
+                  orderId={confirmedOrderId}
+                  orderCode={confirmedOrderCode}
+                  itemsSummary={confirmedItemsSummary}
+                  isCreateArtwork={confirmedNeedsArtCreation}
+                  orderData={confirmedOrderSnapshot ?? undefined}
+                  initialFileUrl={confirmedUploadedFileUrl}
+                  initialFileName={confirmedUploadedFileName}
+                  onFileDispatched={(_, fileName, fileUrl) => {
+                    setConfirmedUploadedFileName(fileName);
+                    if (fileUrl) setConfirmedUploadedFileUrl(fileUrl);
+                  }}
+                />
+              ))}
+
             {/* Bloco Pix Dinâmico PagBank + Cronômetro 20:00 + Realtime */}
             {confirmedStatus === "Aguardando Pagamento" &&
               confirmedPaymentLabel.toLowerCase().includes("pix") && (
@@ -2636,366 +2584,6 @@ export function CartDrawer({
                   )}
                 </div>
               )}
-
-            {/* CAIXA PÓS-PAGAMENTO: TI EXCLUSIVO vs ARTE PRONTA vs CRIAÇÃO DO ZERO */}
-            {confirmedIsPaid &&
-              (confirmedIsTiOnly ||
-              isTiOnlyOrder(confirmedOrderSnapshot?.itens ?? []) ? (
-                <div className="w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3 shadow-md border-2 border-emerald-500/50">
-                  <div className="flex items-start gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                      <Laptop className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                        Formatação & TI Confirmada
-                      </span>
-                      <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
-                        Agende a entrega ou envio do seu aparelho
-                      </h4>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-[#0A1145]/85 leading-relaxed bg-[#F4F6FA] rounded-xl px-3.5 py-3 border border-[#0A1145]/10">
-                    Seu pagamento foi aprovado! Para realizar o serviço do{" "}
-                    <strong className="text-[#0A1145]">
-                      Pedido #{confirmedOrderCode}
-                    </strong>
-                    , agende a entrega do aparelho em nossa unidade no{" "}
-                    <strong className="text-[#0A1145]">Bairro Ancuri</strong>{" "}
-                    (Rua Flor de Santana, 1016) ou o envio via{" "}
-                    <strong className="text-[#0A1145]">Uber / 99 Moto</strong>{" "}
-                    informando o número do pedido.
-                  </p>
-
-                  <div className="flex items-start gap-2 text-[11px] text-[#0A1145]/75 px-1">
-                    <MapPin className="w-3.5 h-3.5 text-[#F25C05] shrink-0 mt-0.5" />
-                    <span>
-                      Informe o código <strong>#{confirmedOrderCode}</strong> ao falar com nossa equipe técnica.
-                    </span>
-                  </div>
-
-                  <a
-                    href={buildWhatsAppUrl(
-                      buildTiOrderWhatsAppMessage({
-                        orderCode: confirmedOrderCode,
-                        itemsSummary: confirmedItemsSummary,
-                      })
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" />
-                    <span>Agendar Entrega / Envio no WhatsApp</span>
-                  </a>
-
-                  <p className="text-[10px] text-[#0A1145]/55 truncate">
-                    Serviços: {confirmedItemsSummary}
-                  </p>
-                </div>
-              ) : (
-                <div
-                  className={`w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3 shadow-md border-2 ${
-                    confirmedNeedsArtCreation
-                      ? "border-[#0A1145]/25"
-                      : "border-[#F25C05]/50"
-                  }`}
-                >
-                <input
-                  ref={inlineFileInputRef}
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.zip,.cdr,.ai"
-                  onChange={(e) => {
-                    handleInlineFilePick(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                  className="hidden"
-                />
-
-                <div className="flex items-start gap-2.5">
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      confirmedNeedsArtCreation
-                        ? "bg-[#0A1145] text-[#F25C05]"
-                        : "bg-[#F25C05] text-white"
-                    }`}
-                  >
-                    {confirmedNeedsArtCreation ? (
-                      <Sparkles className="w-5 h-5" />
-                    ) : (
-                      <UploadCloud className="w-5 h-5" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#F25C05]">
-                      {confirmedNeedsArtCreation
-                        ? "Criação de Arte do Zero"
-                        : "Envio Obrigatório de Arquivo"}
-                    </span>
-                    <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
-                      {confirmedNeedsArtCreation
-                        ? "Descreva os detalhes da sua arte"
-                        : "Anexe sua arte para iniciar a impressão"}
-                    </h4>
-                  </div>
-                </div>
-
-                {confirmedNeedsArtCreation ? (
-                  inlineBriefingSuccess ? (
-                    <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3.5 space-y-2.5">
-                      <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>
-                          Especificações enviadas! Nossa equipe já recebeu os detalhes da sua arte.
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-[#0A1145]/85 bg-white rounded-lg p-2.5 border border-emerald-200 whitespace-pre-line break-words">
-                        {inlineBriefingSubmittedText}
-                      </p>
-
-                      {confirmedUploadedFileUrl && (
-                        <div className="flex items-center justify-between gap-2 text-[11px] bg-white rounded-lg px-2.5 py-1.5 border border-emerald-200">
-                          <span className="font-semibold text-[#0A1145] truncate">
-                            Referência: {confirmedUploadedFileName}
-                          </span>
-                          {isSafeHttpsUrl(confirmedUploadedFileUrl) && (
-                            <a
-                              href={confirmedUploadedFileUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-bold text-[#F25C05] hover:underline shrink-0"
-                            >
-                              <span>Abrir</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setInlineBriefingSuccess(false)}
-                        className="text-[11px] font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
-                      >
-                        Editar ou complementar especificações
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div>
-                        <label
-                          htmlFor="inline-art-briefing"
-                          className="block text-xs font-extrabold text-[#0A1145] mb-1.5"
-                        >
-                          Digite aqui como você deseja que seja sua arte{" "}
-                          <span className="text-[#F25C05]">*</span>
-                        </label>
-                        <textarea
-                          id="inline-art-briefing"
-                          rows={4}
-                          minLength={10}
-                          maxLength={2000}
-                          required
-                          disabled={inlineUploading}
-                          value={inlineBriefingText}
-                          onChange={(e) => {
-                            setInlineBriefingText(e.target.value);
-                            if (inlineUploadError) setInlineUploadError(null);
-                          }}
-                          placeholder="Ex.: Quero uma xícara com o nome 'Maria' de um lado, uma foto/figurinha do outro, fundo azul claro e frase de aniversário. Se marcou caixinha personalizada, informe também o texto da caixa."
-                          className="w-full rounded-xl border border-[#0A1145]/20 bg-[#F4F6FA] px-3 py-2.5 text-xs text-[#0A1145] placeholder:text-[#0A1145]/45 focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05] resize-y"
-                        />
-                        <div className="mt-1 flex items-center justify-between text-[10px] text-[#0A1145]/60">
-                          <span>Obrigatório (mínimo 10 caracteres)</span>
-                          <span className="tabular-nums">
-                            {inlineBriefingText.trim().length}/2000
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <p className="text-[11px] font-bold text-[#0A1145]">
-                          Anexar foto, logotipo ou referência (opcional)
-                        </p>
-
-                        {!inlineSelectedFile ? (
-                          <button
-                            type="button"
-                            disabled={inlineUploading}
-                            onClick={() => inlineFileInputRef.current?.click()}
-                            className="w-full min-h-[44px] rounded-xl border border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-[#F4F6FA] hover:bg-[#F25C05]/[0.05] px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-[#0A1145] transition-colors cursor-pointer"
-                          >
-                            <UploadCloud className="w-4 h-4 text-[#F25C05] shrink-0" />
-                            <span>Selecionar imagem ou arquivo (opcional)</span>
-                          </button>
-                        ) : (
-                          <div className="rounded-xl border border-[#0A1145]/15 bg-[#F4F6FA] px-3 py-2 flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-[#0A1145] truncate">
-                                  {inlineSelectedFile.name}
-                                </p>
-                                <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
-                                  {formatFileSize(inlineSelectedFile.size)}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={inlineUploading}
-                              onClick={() => setInlineSelectedFile(null)}
-                              aria-label="Remover arquivo opcional"
-                              className="p-1.5 rounded-lg text-[#0A1145]/50 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={inlineUploading}
-                        onClick={handleInlineSendBriefing}
-                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-65 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors cursor-pointer"
-                      >
-                        {inlineUploading ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Enviando especificações...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" />
-                            <span>Enviar Especificações da Arte</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )
-                ) : (
-                  <>
-                    <p className="text-xs text-[#0A1145]/80 leading-relaxed bg-[#F4F6FA] rounded-xl px-3 py-2 border border-[#0A1145]/10">
-                      Atenção: seu pedido só entra em produção após o envio do arquivo final (.PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI).
-                    </p>
-
-                    {inlineUploadSuccess && confirmedUploadedFileUrl ? (
-                      <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3 space-y-2">
-                        <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                          <span>Arquivo enviado com sucesso para nossa equipe!</span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 text-[11px] bg-white rounded-lg px-2.5 py-1.5 border border-emerald-200">
-                          <span className="font-semibold text-[#0A1145] truncate">
-                            {confirmedUploadedFileName}
-                          </span>
-                          {isSafeHttpsUrl(confirmedUploadedFileUrl) && (
-                            <a
-                              href={confirmedUploadedFileUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-bold text-[#F25C05] hover:underline shrink-0"
-                            >
-                              <span>Abrir</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => inlineFileInputRef.current?.click()}
-                          className="text-[11px] font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
-                        >
-                          Enviar outro arquivo / substituir
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {!inlineSelectedFile ? (
-                          <button
-                            type="button"
-                            disabled={inlineUploading}
-                            onClick={() => inlineFileInputRef.current?.click()}
-                            className="w-full rounded-xl border-2 border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-[#F4F6FA] hover:bg-[#F25C05]/[0.05] px-4 py-4 flex flex-col items-center justify-center text-center transition-colors cursor-pointer"
-                          >
-                            <UploadCloud className="w-6 h-6 text-[#F25C05] mb-1.5" />
-                            <span className="text-xs font-extrabold text-[#0A1145]">
-                              Selecionar arquivo da arte
-                            </span>
-                            <span className="text-[10px] text-[#0A1145]/60 mt-0.5">
-                              PDF, PNG, JPG, JPEG, ZIP, CDR ou AI (até 50 MB)
-                            </span>
-                          </button>
-                        ) : (
-                          <div className="space-y-2.5">
-                            <div className="rounded-xl border border-[#0A1145]/15 bg-[#F4F6FA] px-3 py-2.5 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
-                                <div className="min-w-0">
-                                  <p className="text-xs font-bold text-[#0A1145] truncate">
-                                    {inlineSelectedFile.name}
-                                  </p>
-                                  <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
-                                    {formatFileSize(inlineSelectedFile.size)}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={inlineUploading}
-                                onClick={() => {
-                                  setInlineSelectedFile(null);
-                                  setInlineUploadError(null);
-                                }}
-                                aria-label="Remover arquivo selecionado"
-                                className="p-1.5 rounded-lg text-[#0A1145]/50 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={inlineUploading}
-                              onClick={handleInlineSendFile}
-                              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-65 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors cursor-pointer"
-                            >
-                              {inlineUploading ? (
-                                <>
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                  <span>Enviando arquivo para equipe...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <UploadCloud className="w-4 h-4" />
-                                  <span>Enviar Arquivo para Produção</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-
-                {inlineUploadError && (
-                  <p className="text-xs font-semibold text-red-600 flex items-start gap-1.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{inlineUploadError}</span>
-                  </p>
-                )}
-
-                <p className="text-[10px] text-[#0A1145]/55 truncate">
-                  Itens: {confirmedItemsSummary}
-                </p>
-              </div>
-            ))}
 
             <a
               href={confirmedWaUrl}

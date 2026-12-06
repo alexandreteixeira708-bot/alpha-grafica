@@ -60,7 +60,9 @@ function CatalogProductCard({
   onAddToCart,
   onOpenCareModal,
 }: CatalogProductCardProps) {
+  const isPrintCopyCategory = product.category === "Impressões & Xerox";
   const [quantity, setQuantity] = useState(1);
+  const [quantityInput, setQuantityInput] = useState("1");
   const [artworkChoice, setArtworkChoice] = useState<ArtworkChoice | null>(
     null
   );
@@ -70,6 +72,7 @@ function CatalogProductCard({
   const [justAdded, setJustAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
 
+  const sheetInputId = `sheets-qty-${product.id}`;
   const careInstructions = getCareInstructionsForProduct(product);
   const { unitPrice, bulkApplied } = getEffectiveUnitPrice(product, quantity);
 
@@ -102,15 +105,25 @@ function CatalogProductCard({
     );
   };
 
+  const updateSheetQuantity = (nextQty: number) => {
+    const clamped = Math.min(9999, Math.max(1, Math.floor(nextQty)));
+    setQuantity(clamped);
+    setQuantityInput(String(clamped));
+  };
+
   const handleAdd = () => {
     if (product.requerArte && artworkChoice === null) {
       setArtworkError(true);
       return;
     }
 
+    const safeQty = Math.max(1, quantity);
+    setQuantity(safeQty);
+    setQuantityInput(String(safeQty));
+
     onAddToCart({
       product,
-      quantity,
+      quantity: safeQty,
       artworkChoice: product.requerArte ? artworkChoice : null,
       selectedAddonIds,
       giftBoxChoice: product.hasGiftBoxOptions ? giftBoxChoice : undefined,
@@ -234,10 +247,16 @@ function CatalogProductCard({
                   {formatBRL(product.price)}
                 </span>
               )}
-              {product.priceUnitLabel && (
-                <span className="text-[11px] font-semibold text-[#0A1145]/60">
-                  / {product.priceUnitLabel}
+              {isPrintCopyCategory ? (
+                <span className="text-xs font-bold text-[#0A1145]/75">
+                  / por folha
                 </span>
+              ) : (
+                product.priceUnitLabel && (
+                  <span className="text-[11px] font-semibold text-[#0A1145]/60">
+                    / {product.priceUnitLabel}
+                  </span>
+                )
               )}
             </div>
 
@@ -430,63 +449,163 @@ function CatalogProductCard({
         </div>
       </div>
 
-      {/* Card Action Footer: 44px+ Thumb-Friendly Stepper + Add to Cart */}
-      <div className="w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
-        <div className="inline-flex items-center rounded-full border border-[#0A1145]/15 bg-[#F4F6FA] p-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-            aria-label="Diminuir quantidade"
-            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
-          <input
-            type="number"
-            min={1}
-            max={999}
-            aria-label={`Quantidade para ${product.name}`}
-            value={quantity}
-            onChange={(e) => {
-              const parsed = parseInt(e.target.value, 10);
-              setQuantity(Number.isNaN(parsed) || parsed < 1 ? 1 : parsed);
-            }}
-            className="w-7 text-center bg-transparent text-xs font-extrabold text-[#0A1145] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-          <button
-            type="button"
-            onClick={() => setQuantity((q) => Math.min(999, q + 1))}
-            aria-label="Aumentar quantidade"
-            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
+      {/* Card Action Footer: Dedicated Sheet Stepper for Impressões & Xerox, Standard Stepper for Others */}
+      {isPrintCopyCategory ? (
+        <div className="w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-3 border-t border-[#0A1145]/8 flex flex-col gap-2.5">
+          <div className="rounded-xl border border-[#0A1145]/12 bg-[#F4F6FA] px-3 py-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor={sheetInputId}
+                className="text-xs font-bold text-[#0A1145]"
+              >
+                Quantas folhas?
+              </label>
+              <span className="text-[11px] font-semibold text-[#0A1145]/60 tabular-nums">
+                mín. 1 folha
+              </span>
+            </div>
 
-        <button
-          type="button"
-          onClick={handleAdd}
-          className={`flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full py-2 px-3 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
-            justAdded
-              ? "bg-emerald-600"
-              : "bg-[#F25C05] hover:bg-[#ff6d1f] shadow-[0_8px_18px_rgba(242,92,5,0.25)]"
-          }`}
-        >
-          {justAdded ? (
-            <>
-              <Check className="w-4 h-4 shrink-0" />
-              <span className="truncate">Adicionado!</span>
-            </>
-          ) : (
-            <span className="truncate tabular-nums">
-              Adicionar ·{" "}
-              <span className="opacity-95 font-bold">
+            <div className="flex items-center rounded-full border border-[#0A1145]/15 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => updateSheetQuantity(quantity - 1)}
+                disabled={quantity <= 1}
+                aria-label={`Diminuir quantidade de folhas de ${product.name}`}
+                className="w-11 h-10 rounded-full flex items-center justify-center hover:bg-[#F4F6FA] disabled:opacity-40 text-[#0A1145] transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <input
+                id={sheetInputId}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={9999}
+                aria-label={`Quantas folhas para ${product.name}`}
+                value={quantityInput}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === "") {
+                    setQuantityInput("");
+                    return;
+                  }
+                  const digitsOnly = raw.replace(/\D/g, "");
+                  if (!digitsOnly) {
+                    setQuantityInput("");
+                    return;
+                  }
+                  const parsed = Math.min(9999, parseInt(digitsOnly, 10));
+                  if (parsed >= 1) {
+                    setQuantity(parsed);
+                    setQuantityInput(String(parsed));
+                  } else {
+                    setQuantity(1);
+                    setQuantityInput(digitsOnly);
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = parseInt(quantityInput, 10);
+                  const normalized =
+                    Number.isNaN(parsed) || parsed < 1
+                      ? 1
+                      : Math.min(9999, parsed);
+                  setQuantity(normalized);
+                  setQuantityInput(String(normalized));
+                }}
+                className="flex-1 min-w-0 text-center bg-transparent text-sm font-extrabold text-[#0A1145] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <button
+                type="button"
+                onClick={() => updateSheetQuantity(quantity + 1)}
+                aria-label={`Aumentar quantidade de folhas de ${product.name}`}
+                className="w-11 h-10 rounded-full flex items-center justify-center hover:bg-[#F4F6FA] text-[#0A1145] transition-colors cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAdd}
+            className={`w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-4 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
+              justAdded
+                ? "bg-emerald-600"
+                : "bg-[#F25C05] hover:bg-[#ff6d1f] shadow-[0_8px_18px_rgba(242,92,5,0.25)]"
+            }`}
+          >
+            {justAdded ? (
+              <>
+                <Check className="w-4 h-4 shrink-0" />
+                <span className="truncate">Adicionado!</span>
+              </>
+            ) : (
+              <span className="truncate tabular-nums">
+                Adicionar ({quantity} {quantity === 1 ? "folha" : "folhas"}) —{" "}
                 {formatBRL(estimatedTotal)}
               </span>
-            </span>
-          )}
-        </button>
-      </div>
+            )}
+          </button>
+        </div>
+      ) : (
+        <div className="w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
+          <div className="inline-flex items-center rounded-full border border-[#0A1145]/15 bg-[#F4F6FA] p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              aria-label="Diminuir quantidade"
+              className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+            <input
+              type="number"
+              min={1}
+              max={999}
+              aria-label={`Quantidade para ${product.name}`}
+              value={quantity}
+              onChange={(e) => {
+                const parsed = parseInt(e.target.value, 10);
+                setQuantity(Number.isNaN(parsed) || parsed < 1 ? 1 : parsed);
+              }}
+              className="w-7 text-center bg-transparent text-xs font-extrabold text-[#0A1145] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => Math.min(999, q + 1))}
+              aria-label="Aumentar quantidade"
+              className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAdd}
+            className={`flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full py-2 px-3 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
+              justAdded
+                ? "bg-emerald-600"
+                : "bg-[#F25C05] hover:bg-[#ff6d1f] shadow-[0_8px_18px_rgba(242,92,5,0.25)]"
+            }`}
+          >
+            {justAdded ? (
+              <>
+                <Check className="w-4 h-4 shrink-0" />
+                <span className="truncate">Adicionado!</span>
+              </>
+            ) : (
+              <span className="truncate tabular-nums">
+                Adicionar ·{" "}
+                <span className="opacity-95 font-bold">
+                  {formatBRL(estimatedTotal)}
+                </span>
+              </span>
+            )}
+          </button>
+        </div>
+      )}
     </article>
   );
 }
