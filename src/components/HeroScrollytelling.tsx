@@ -1,6 +1,29 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowDown, MessageCircle, Layers, Coffee, ShieldCheck, Truck, Instagram } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowDown, MessageCircle, Layers, Coffee, ShieldCheck, Truck } from "lucide-react";
 import { buildWhatsAppUrl, MainCategory } from "../data/catalog";
+
+function InstagramColorIcon() {
+  const gradId = useId();
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="w-4 h-4 shrink-0"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FD5949" />
+          <stop offset="45%" stopColor="#D6249F" />
+          <stop offset="100%" stopColor="#285AEB" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="20" height="20" rx="6" fill={`url(#${gradId})`} />
+      <circle cx="12" cy="12" r="4.2" stroke="#FFFFFF" strokeWidth="1.9" />
+      <circle cx="17.3" cy="6.7" r="1.2" fill="#FFFFFF" />
+    </svg>
+  );
+}
 
 interface HeroScrollytellingProps {
   onExploreCatalog: () => void;
@@ -141,10 +164,6 @@ export function HeroScrollytelling({
           </div>
 
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-6 sm:pb-8 space-y-3.5 sm:space-y-4">
-            <div className="inline-flex items-center rounded-xl bg-[#0A1145] border border-[#F25C05]/70 px-3.5 py-1.5 text-xs sm:text-[13px] font-bold text-white shadow-[0_8px_20px_rgba(7,12,50,0.45)]">
-              <span>📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto</span>
-            </div>
-
             <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-4xl font-bold leading-tight text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
               Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
             </h1>
@@ -153,13 +172,13 @@ export function HeroScrollytelling({
               Monte seu pedido online, pague com Pix ou Cartão e acompanhe em tempo real.
             </p>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-0.5">
+            <div className="flex flex-col items-stretch sm:items-start gap-2.5 pt-0.5">
               <button
                 type="button"
                 onClick={onExploreCatalog}
-                className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-6 py-3 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-6 py-3 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
               >
-                <span>Ver Catálogo & Preços</span>
+                <span>Ver Catálogo e Montar Pedido</span>
                 <ArrowDown className="w-4 h-4 shrink-0" />
               </button>
 
@@ -169,14 +188,14 @@ export function HeroScrollytelling({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
+                className="inline-flex items-center justify-center sm:justify-start gap-2 py-1 text-xs sm:text-sm font-semibold text-white/90 hover:text-white underline underline-offset-4 decoration-white/35 hover:decoration-[#F25C05] transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
-                <span>Dúvidas no WhatsApp</span>
+                <span>Dúvidas ou orçamento especial no WhatsApp</span>
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
+            <div className="flex flex-wrap items-center gap-2.5 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
               <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3 py-1.5 shadow-sm">
                 ⭐ Pedido online automático • Pagamento via Pix ou Cartão
               </span>
@@ -184,11 +203,14 @@ export function HeroScrollytelling({
                 href="https://instagram.com/grafica.alphaa"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#0A1145] hover:bg-[#F4F6FA] px-3 py-1.5 font-bold transition-colors shadow-sm"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#0A1145] hover:bg-[#131F6B] border border-white/25 hover:border-[#F25C05] px-3 py-1.5 font-bold text-white transition-colors shadow-sm"
               >
-                <Instagram className="w-3.5 h-3.5 text-[#F25C05] shrink-0" />
+                <InstagramColorIcon />
                 <span>@grafica.alphaa</span>
               </a>
+              <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3 py-1.5 shadow-sm">
+                📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto
+              </span>
             </div>
           </div>
         </section>
@@ -285,11 +307,7 @@ export function HeroScrollytelling({
 
         {/* Foreground Hero Content */}
         <div className="relative z-30 flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-28 pb-8 flex flex-col justify-between gap-6">
-          <div className="my-auto max-w-3xl space-y-3.5">
-            <div className="inline-flex items-center rounded-xl bg-[#0A1145] border border-[#F25C05]/70 px-4 py-1.5 text-xs sm:text-[13px] font-bold text-white shadow-[0_8px_22px_rgba(7,12,50,0.45)]">
-              <span>📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto</span>
-            </div>
-
+          <div className="my-auto max-w-4xl space-y-3.5">
             <h1 className="font-[family-name:var(--font-display)] text-3xl md:text-[2.65rem] font-bold leading-[1.12] max-w-3xl text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
               Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
             </h1>
@@ -298,13 +316,13 @@ export function HeroScrollytelling({
               Monte seu pedido online, pague com Pix ou Cartão e acompanhe em tempo real.
             </p>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-0.5">
+            <div className="flex flex-col items-start gap-2.5 pt-0.5">
               <button
                 type="button"
                 onClick={onExploreCatalog}
-                className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] px-7 py-3 text-sm sm:text-base font-extrabold text-white transition-all whitespace-nowrap cursor-pointer shadow-[0_12px_28px_rgba(242,92,5,0.42)]"
               >
-                <span>Ver Catálogo & Preços</span>
+                <span>Ver Catálogo e Montar Pedido</span>
                 <ArrowDown className="w-4 h-4 shrink-0" />
               </button>
 
@@ -314,14 +332,14 @@ export function HeroScrollytelling({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
+                className="inline-flex items-center gap-2 py-1 text-xs sm:text-sm font-semibold text-white/90 hover:text-white underline underline-offset-4 decoration-white/35 hover:decoration-[#F25C05] transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
-                <span>Dúvidas no WhatsApp</span>
+                <span>Dúvidas ou orçamento especial no WhatsApp</span>
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
+            <div className="flex flex-wrap items-center gap-2.5 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
               <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3.5 py-1.5 shadow-sm">
                 ⭐ Pedido online automático • Pagamento via Pix ou Cartão
               </span>
@@ -329,11 +347,14 @@ export function HeroScrollytelling({
                 href="https://instagram.com/grafica.alphaa"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#0A1145] hover:bg-[#F4F6FA] px-3.5 py-1.5 font-bold transition-colors shadow-sm"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#0A1145] hover:bg-[#131F6B] border border-white/25 hover:border-[#F25C05] px-3.5 py-1.5 font-bold text-white transition-colors shadow-sm"
               >
-                <Instagram className="w-3.5 h-3.5 text-[#F25C05] shrink-0" />
+                <InstagramColorIcon />
                 <span>@grafica.alphaa</span>
               </a>
+              <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3.5 py-1.5 shadow-sm">
+                📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto
+              </span>
             </div>
           </div>
 

@@ -106,14 +106,6 @@ export const ADDON_ILHOS: ProductAddon = {
   priceNote: "+ R$ 1,00/un.",
 };
 
-export const ADDON_CAIXINHA: ProductAddon = {
-  id: "caixinha-presente",
-  label: "Incluir caixinha para presente",
-  price: 0,
-  perUnit: false,
-  priceNote: "valor adicional a consultar no WhatsApp",
-};
-
 export const CATALOG_PRODUCTS: CatalogProduct[] = [
   // ===========================================================================
   // CATEGORIA 1: SERVIÇOS DIGITAIS & DOCUMENTOS (requerArte: false)

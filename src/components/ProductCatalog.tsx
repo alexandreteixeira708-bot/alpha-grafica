@@ -280,7 +280,7 @@ function CatalogProductCard({
                   return (
                     <label
                       key={addon.id}
-                      className={`min-h-[36px] flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                      className={`min-h-[44px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[11px] cursor-pointer transition-colors ${
                         checked
                           ? "border-[#F25C05] bg-[#F25C05]/[0.07]"
                           : "border-[#0A1145]/12 bg-[#F4F6FA] hover:border-[#0A1145]/25"
@@ -290,7 +290,7 @@ function CatalogProductCard({
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleAddon(addon.id)}
-                        className="accent-[#F25C05] w-3.5 h-3.5 rounded shrink-0 cursor-pointer"
+                        className="accent-[#F25C05] w-4 h-4 rounded shrink-0 cursor-pointer"
                       />
                       <span className="leading-tight text-[#0A1145] flex-1 flex flex-wrap items-baseline justify-between gap-1">
                         <span className="font-semibold">{addon.label}</span>
@@ -307,14 +307,14 @@ function CatalogProductCard({
             </div>
           )}
 
-          {/* Mandatory Compact Side-by-Side Artwork Selector */}
+          {/* Mandatory Artwork Selector (44px+ touch targets, stacked full-width < 480px) */}
           {product.requerArte && (
-            <div className="space-y-1 pt-0.5">
+            <div className="space-y-1.5 pt-0.5">
               <p className="text-[11px] font-bold text-[#0A1145]">
                 Arte do produto <span className="text-[#F25C05]">*</span>
               </p>
 
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2">
                 <button
                   type="button"
                   aria-pressed={artworkChoice === "ready"}
@@ -322,23 +322,23 @@ function CatalogProductCard({
                     setArtworkChoice("ready");
                     setArtworkError(false);
                   }}
-                  className={`min-h-[40px] rounded-xl border px-2.5 py-1.5 text-left transition-all cursor-pointer flex flex-col justify-center ${
+                  className={`min-h-[44px] w-full rounded-xl border px-3 py-2 text-left transition-all cursor-pointer flex items-center justify-between gap-2 min-[480px]:flex-col min-[480px]:items-start min-[480px]:justify-center min-[480px]:gap-0.5 ${
                     artworkChoice === "ready"
                       ? "border-[#0A1145] bg-[#0A1145] text-white shadow-sm"
                       : "border-[#0A1145]/15 bg-[#F4F6FA] text-[#0A1145] hover:border-[#0A1145]/35"
                   }`}
                 >
-                  <span className="text-[11px] font-bold leading-tight truncate">
-                    Já tenho arte
+                  <span className="text-xs min-[480px]:text-[11px] font-bold leading-tight whitespace-nowrap">
+                    Tenho arte
                   </span>
                   <span
-                    className={`text-[10px] font-bold tabular-nums leading-tight mt-0.5 ${
+                    className={`text-[11px] min-[480px]:text-[10px] font-bold tabular-nums leading-tight whitespace-nowrap ${
                       artworkChoice === "ready"
                         ? "text-emerald-300"
                         : "text-emerald-700"
                     }`}
                   >
-                    + R$ 0,00
+                    + R$ 0
                   </span>
                 </button>
 
@@ -349,13 +349,13 @@ function CatalogProductCard({
                     setArtworkChoice("create");
                     setArtworkError(false);
                   }}
-                  className={`min-h-[40px] rounded-xl border px-2.5 py-1.5 text-left transition-all cursor-pointer flex flex-col justify-center ${
+                  className={`min-h-[44px] w-full rounded-xl border px-3 py-2 text-left transition-all cursor-pointer flex items-center justify-between gap-2 min-[480px]:flex-col min-[480px]:items-start min-[480px]:justify-center min-[480px]:gap-0.5 ${
                     artworkChoice === "create"
                       ? "border-[#F25C05] bg-[#F25C05] text-white shadow-sm"
                       : "border-[#0A1145]/15 bg-[#F4F6FA] text-[#0A1145] hover:border-[#F25C05]/50"
                   }`}
                 >
-                  <span className="text-[11px] font-bold leading-tight inline-flex items-center gap-1 truncate">
+                  <span className="text-xs min-[480px]:text-[11px] font-bold leading-tight inline-flex items-center gap-1 whitespace-nowrap">
                     <Sparkles
                       className={`w-3 h-3 shrink-0 ${
                         artworkChoice === "create"
@@ -363,16 +363,16 @@ function CatalogProductCard({
                           : "text-[#F25C05]"
                       }`}
                     />
-                    <span className="truncate">Criar do zero</span>
+                    <span>Criar arte</span>
                   </span>
                   <span
-                    className={`text-[10px] font-bold tabular-nums leading-tight mt-0.5 ${
+                    className={`text-[11px] min-[480px]:text-[10px] font-bold tabular-nums leading-tight whitespace-nowrap ${
                       artworkChoice === "create"
                         ? "text-white/95"
                         : "text-[#F25C05]"
                     }`}
                   >
-                    + R$ 10,00*
+                    + R$ 10*
                   </span>
                 </button>
               </div>
@@ -392,10 +392,10 @@ function CatalogProductCard({
             </div>
           )}
 
-          {/* Compact Single-Line Gift Box Checkbox */}
+          {/* Compact Single-Line Gift Box Checkbox (Fixed Price Products Only) */}
           {product.hasGiftBoxOptions && (
             <label
-              className={`min-h-[36px] flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+              className={`min-h-[44px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[11px] cursor-pointer transition-colors ${
                 giftBoxChoice !== "none"
                   ? "border-[#F25C05] bg-[#F25C05]/[0.07]"
                   : "border-[#0A1145]/12 bg-[#F4F6FA] hover:border-[#0A1145]/25"
@@ -407,7 +407,7 @@ function CatalogProductCard({
                 onChange={(e) =>
                   setGiftBoxChoice(e.target.checked ? "stock" : "none")
                 }
-                className="accent-[#F25C05] w-3.5 h-3.5 rounded shrink-0 cursor-pointer"
+                className="accent-[#F25C05] w-4 h-4 rounded shrink-0 cursor-pointer"
               />
               <span className="leading-tight text-[#0A1145] flex-1 flex items-center justify-between gap-2 min-w-0">
                 <span className="font-semibold truncate">
@@ -425,16 +425,16 @@ function CatalogProductCard({
         </div>
       </div>
 
-      {/* Card Action Footer: Thumb-Friendly Stepper + Add to Cart */}
+      {/* Card Action Footer: 44px+ Thumb-Friendly Stepper + Add to Cart */}
       <div className="w-full px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 border-t border-[#0A1145]/8 flex items-center gap-2">
         <div className="inline-flex items-center rounded-full border border-[#0A1145]/15 bg-[#F4F6FA] p-0.5 shrink-0">
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
             aria-label="Diminuir quantidade"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
           >
-            <Minus className="w-3.5 h-3.5" />
+            <Minus className="w-4 h-4" />
           </button>
           <input
             type="number"
@@ -452,16 +452,16 @@ function CatalogProductCard({
             type="button"
             onClick={() => setQuantity((q) => Math.min(999, q + 1))}
             aria-label="Aumentar quantidade"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
+            className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white text-[#0A1145] transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
           </button>
         </div>
 
         <button
           type="button"
           onClick={handleAdd}
-          className={`flex-1 min-w-0 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full py-2 px-3 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
+          className={`flex-1 min-w-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full py-2 px-3 text-xs sm:text-sm font-extrabold text-white transition-all cursor-pointer overflow-hidden ${
             justAdded
               ? "bg-emerald-600"
               : "bg-[#F25C05] hover:bg-[#ff6d1f] shadow-[0_8px_18px_rgba(242,92,5,0.25)]"
