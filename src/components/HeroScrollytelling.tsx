@@ -35,36 +35,36 @@ const SCENES = [
   {
     id: "impressao",
     badge: "01 · Impressão Rápida",
-    title: "Impressão & Papelaria em Alta Definição",
-    image: "/src/assets/images/cat_printers_copiers_1796420164643.jpg",
-    alt: "Impressoras profissionais produzindo impressões coloridas e preto e branco",
+    title: "Impressão e xerox no dia, em sulfite A4.",
+    image: "/src/assets/images/prod_impressao_colorida_1796525224543.jpg",
+    alt: "Impressão colorida e preto e branco em sulfite A4 pronta no dia",
     icon: Layers,
     targetCategory: "Impressões & Xerox" as MainCategory,
   },
   {
     id: "personalizados",
     badge: "02 · Personalizados",
-    title: "Xícaras, Azulejos & Mimos com Sua Arte",
-    image: "/src/assets/images/hero_mug_press_1796416805600.jpg",
-    alt: "Prensagem e sublimação de xícara personalizada com arte exclusiva",
+    title: "Xícara, azulejo, quadro e chaveiro com a sua foto ou arte.",
+    image: "/src/assets/images/hero_personalizados_azulejos_caneca_1796572162941.jpg",
+    alt: "Três azulejos personalizados com suporte ao lado de caneca estampada sobre mesa clara",
     icon: Coffee,
     targetCategory: "Personalizados" as MainCategory,
   },
   {
     id: "digitais",
     badge: "03 · Serviços Digitais",
-    title: "Documentos, Gov.br & Suporte Rápido",
-    image: "/src/assets/images/cat_digital_gov_services_1796420163284.jpg",
-    alt: "Atendimento digital, agendamentos e documentos oficiais em estação moderna",
+    title: "Vapt Vupt, Gov.br, Regularize, CRLV e segunda via.",
+    image: "/src/assets/images/hero_servicos_digitais_mesa_1796572163534.jpg",
+    alt: "Mesa de escritório organizada com notebook exibindo serviço digital e xícara de café",
     icon: ShieldCheck,
     targetCategory: "Serviços Digitais" as MainCategory,
   },
   {
     id: "entrega",
     badge: "04 · Entrega Ágil",
-    title: "Acompanhamento Online em Tempo Real",
-    image: "/src/assets/images/hero_coffee_pour_1796416805633.jpg",
-    alt: "Xícara personalizada finalizada com café quente pronta para entrega",
+    title: "Retirada no local ou envio por Moto Uber / 99Moto.",
+    image: "/src/assets/images/hero_entrega_agil_embalagens_1796572163669.jpg",
+    alt: "Sacolas kraft e caixas de pedidos gráficos prontos e embalados em balcão claro",
     icon: Truck,
     targetCategory: "Mais Pedidos" as MainCategory,
   },
@@ -167,11 +167,11 @@ export function HeroScrollytelling({
 
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-6 sm:pb-8 space-y-3.5 sm:space-y-4">
             <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-4xl font-bold leading-tight text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
-              Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
+              Gráfica rápida em Fortaleza — do cartão de visita ao presente personalizado.
             </h1>
 
             <p className="text-sm sm:text-base text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
-              Monte seu pedido online, pague com Pix ou Cartão e acompanhe em tempo real.
+              Monte seu pedido aqui no site, pague no Pix ou no cartão e retire no Santa Fé ou receba por Moto Uber / 99Moto.
             </p>
 
             <div className="flex flex-col items-stretch sm:items-start gap-2.5 pt-0.5">
@@ -219,7 +219,7 @@ export function HeroScrollytelling({
                 <span>@grafica.alphaa</span>
               </a>
               <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3 py-1.5 shadow-sm">
-                📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto
+                📍 Fortaleza - CE · Bairro Santa Fé (Rua Flor de Santana, 1016) • Retirada no local ou entrega via Moto Uber / 99Moto
               </span>
             </div>
           </div>
@@ -319,11 +319,11 @@ export function HeroScrollytelling({
         <div className="relative z-30 flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-28 pb-8 flex flex-col justify-between gap-6">
           <div className="my-auto max-w-4xl space-y-3.5">
             <h1 className="font-[family-name:var(--font-display)] text-3xl md:text-[2.65rem] font-bold leading-[1.12] max-w-3xl text-white [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(10,17,69,0.55)]">
-              Soluções Completas em Gráfica Rápida, Personalizados e Serviços Digitais
+              Gráfica rápida em Fortaleza — do cartão de visita ao presente personalizado.
             </h1>
 
             <p className="text-sm sm:text-base text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
-              Monte seu pedido online, pague com Pix ou Cartão e acompanhe em tempo real.
+              Monte seu pedido aqui no site, pague no Pix ou no cartão e retire no Santa Fé ou receba por Moto Uber / 99Moto.
             </p>
 
             <div className="flex flex-col items-start gap-2.5 pt-0.5">
@@ -371,7 +371,7 @@ export function HeroScrollytelling({
                 <span>@grafica.alphaa</span>
               </a>
               <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3.5 py-1.5 shadow-sm">
-                📍 Fortaleza - CE (Bairro Ancuri) • Retirada no local ou entrega via Moto Uber / 99Moto
+                📍 Fortaleza - CE · Bairro Santa Fé (Rua Flor de Santana, 1016) • Retirada no local ou entrega via Moto Uber / 99Moto
               </span>
             </div>
           </div>

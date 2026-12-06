@@ -548,7 +548,7 @@ export function CartDrawer({
               id: item.productId,
               code: 99,
               name: cs.title,
-              category: "Contratos & Formatação",
+              category: "Formatação & TI",
               subcategory: cs.categoryLabel,
               price: cs.unitPrice,
               description: cs.summaryText,

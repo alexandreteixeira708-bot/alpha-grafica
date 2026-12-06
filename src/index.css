@@ -19,6 +19,7 @@
   }
 
   html {
+    scroll-behavior: smooth;
     font-family: var(--font-sans);
     background-color: #0A1145;
     color: #ffffff;

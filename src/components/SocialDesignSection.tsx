@@ -5,23 +5,23 @@ const DESIGN_HIGHLIGHTS = [
   {
     number: "01.",
     icon: Share2,
-    title: "Artes para Instagram & Facebook",
+    title: "Arte pra Instagram e Facebook",
     description:
-      "Posts para feed, stories, carrosséis, destaques e capas promocionais prontas para postar.",
+      "Posts para feed, stories, destaques e promoções prontas para você divulgar sua loja ou serviço.",
   },
   {
     number: "02.",
     icon: Briefcase,
-    title: "Artes Profissionais para LinkedIn",
+    title: "Identidade Visual & Divulgação",
     description:
-      "Banners de perfil corporativo, posts informativos e materiais de apresentação profissional.",
+      "Logomarca, cartão, panfleto, cardápio e material visual completo para quem empreende no bairro e na cidade.",
   },
   {
     number: "03.",
     icon: Layers,
-    title: "Contratação de Design sob Demanda",
+    title: "Arte Avulsa ou Pacote Mensal",
     description:
-      "Criação de artes avulsas, pacotes semanais/mensais ou suporte visual contínuo para o seu negócio.",
+      "Você escolhe uma arte avulsa ou fecha pacote mensal de posts com atendimento direto no WhatsApp.",
   },
 ];
 
@@ -36,13 +36,13 @@ export function SocialDesignSection() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-end">
           <div className="lg:col-span-7 space-y-3">
             <p className="text-xs font-bold tracking-wide text-[#F25C05]">
-              Design Digital & Presença Profissional
+              Design Digital
             </p>
             <h2 className="font-[family-name:var(--font-display)] font-extrabold text-[clamp(1.65rem,3.1vw,2.45rem)] leading-[1.1] text-[#0A1145] [text-wrap:balance]">
-              Também criamos artes para Instagram, Facebook, LinkedIn e design sob medida
+              Artes para redes sociais e material de divulgação do seu negócio
             </h2>
-            <p className="text-sm sm:text-base text-[#0A1145]/75 leading-relaxed max-w-2xl">
-              Deixe o perfil da sua empresa ou projeto com visual profissional. Criamos artes avulsas, pacotes mensais para redes sociais e identidade visual sob medida.
+            <p className="text-sm sm:text-base text-[#0A1145]/80 leading-relaxed max-w-2xl">
+              Arte pra Instagram e Facebook, identidade visual e material de divulgação. Arte avulsa ou pacote mensal — chama no WhatsApp e pede o orçamento.
             </p>
           </div>
 

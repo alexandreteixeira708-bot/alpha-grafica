@@ -222,3 +222,86 @@ export function sanitizeCsvCell(value: unknown): string {
   const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
   return `"${safe.replace(/"/g, '""')}"`;
 }
+
+export interface AvaliacaoRecord {
+  id?: string | number;
+  cliente_nome: string;
+  produto_comprado: string | null;
+  estrelas: number;
+  comentario: string;
+  criado_em?: string;
+  created_at?: string;
+}
+
+export async function fetchAvaliacoes(): Promise<{
+  data: AvaliacaoRecord[];
+  error: string | null;
+}> {
+  const orderColumns = ["criado_em", "created_at", "id"] as const;
+
+  for (const col of orderColumns) {
+    const { data, error } = await supabase
+      .from("avaliacoes")
+      .select("*")
+      .not("comentario", "is", null)
+      .neq("comentario", "")
+      .order(col, { ascending: false });
+
+    if (!error) {
+      const cleaned = ((data ?? []) as AvaliacaoRecord[]).filter(
+        (item) => (item.comentario ?? "").trim().length > 0
+      );
+      return { data: cleaned, error: null };
+    }
+
+    const msg = (error.message ?? "").toLowerCase();
+    const isMissingColumn =
+      error.code === "42703" ||
+      msg.includes(`.${col}`) ||
+      msg.includes(`"${col}"`) ||
+      msg.includes(`'${col}'`);
+
+    if (!isMissingColumn) {
+      return { data: [], error: error.message };
+    }
+  }
+
+  const { data, error } = await supabase
+    .from("avaliacoes")
+    .select("*")
+    .not("comentario", "is", null)
+    .neq("comentario", "");
+
+  if (error) {
+    return { data: [], error: error.message };
+  }
+
+  const cleaned = ((data ?? []) as AvaliacaoRecord[]).filter(
+    (item) => (item.comentario ?? "").trim().length > 0
+  );
+  return { data: cleaned, error: null };
+}
+
+export async function createAvaliacao(input: {
+  cliente_nome: string;
+  produto_comprado: string;
+  estrelas: number;
+  comentario: string;
+}): Promise<{ error: string | null }> {
+  const stars = Math.min(5, Math.max(1, Math.round(input.estrelas || 5)));
+  const payload = {
+    cliente_nome: input.cliente_nome.trim(),
+    produto_comprado: input.produto_comprado.trim() || null,
+    estrelas: stars,
+    comentario: input.comentario.trim(),
+  };
+
+  const { error } = await supabase.from("avaliacoes").insert(payload);
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  return { error: null };
+}
+

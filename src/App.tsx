@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Header } from "./components/Header";
 import { HeroScrollytelling } from "./components/HeroScrollytelling";
+import { AboutSection } from "./components/AboutSection";
 import { ArtworkPolicyBanner } from "./components/ArtworkPolicyBanner";
 import { ProductCatalog } from "./components/ProductCatalog";
 import { SocialDesignSection } from "./components/SocialDesignSection";
-import { FormatacaoTISection } from "./components/FormatacaoTISection";
+import { LocationAndReviewsSection } from "./components/LocationAndReviewsSection";
 import { TestimonialsAndFooter } from "./components/TestimonialsAndFooter";
 import { CartDrawer, FloatingCartButton } from "./components/CartDrawer";
 import { AuthModal } from "./components/AuthModal";
@@ -21,7 +22,13 @@ import {
   MainCategory,
   calculateCartItemTotals,
 } from "./data/catalog";
-import { ClienteProfile, isAdminEmail, supabase } from "./lib/supabase";
+import {
+  AvaliacaoRecord,
+  ClienteProfile,
+  fetchAvaliacoes,
+  isAdminEmail,
+  supabase,
+} from "./lib/supabase";
 import {
   clearClientSessionCaches,
   getLastSessionUid,
@@ -59,7 +66,6 @@ function loadInitialNotes(): string {
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<"grafica" | "ti">("grafica");
   const [activeCategory, setActiveCategory] =
     useState<MainCategory>("Mais Pedidos");
   const [cart, setCart] = useState<CartItem[]>(loadInitialCart);
@@ -70,6 +76,16 @@ export default function App() {
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [clientProfile, setClientProfile] = useState<ClienteProfile | null>(null);
+  const [reviews, setReviews] = useState<AvaliacaoRecord[]>([]);
+
+  const loadReviews = async () => {
+    const { data } = await fetchAvaliacoes();
+    setReviews(data);
+  };
+
+  useEffect(() => {
+    void loadReviews();
+  }, []);
 
   // Modals & Checkout Auto-Advance State
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -260,7 +276,6 @@ export default function App() {
   }, [clientProfile, userEmail]);
 
   const scrollToCatalog = () => {
-    setActiveView("grafica");
     window.setTimeout(() => {
       const el = document.getElementById("catalogo");
       if (el) {
@@ -270,7 +285,6 @@ export default function App() {
   };
 
   const handleFocusSearch = () => {
-    setActiveView("grafica");
     window.setTimeout(() => {
       const searchBox = document.getElementById("catalogo-busca");
       if (searchBox) {
@@ -286,7 +300,6 @@ export default function App() {
   };
 
   const handleNavigateGraficaSection = (sectionId?: string) => {
-    setActiveView("grafica");
     window.setTimeout(() => {
       if (!sectionId || sectionId === "topo") {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -300,8 +313,8 @@ export default function App() {
   };
 
   const handleOpenFormatacaoTI = () => {
-    setActiveView("ti");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setActiveCategory("Formatação & TI");
+    scrollToCatalog();
   };
 
   const handleSelectFooterCategory = (category: MainCategory) => {
@@ -476,7 +489,7 @@ export default function App() {
         onFocusSearch={handleFocusSearch}
         userEmail={userEmail}
         firstName={firstName}
-        activeView={activeView}
+        isTiTabActive={activeCategory === "Formatação & TI"}
         onNavigateGraficaSection={handleNavigateGraficaSection}
         onOpenFormatacaoTI={handleOpenFormatacaoTI}
         onOpenAuth={handleOpenStandardAuth}
@@ -493,43 +506,37 @@ export default function App() {
       />
 
       <main className="relative z-10">
-        {activeView === "ti" ? (
-          <FormatacaoTISection
-            onBackToGrafica={() => handleNavigateGraficaSection("catalogo")}
-            onAddTiServiceToCart={handleAddTiServiceToCart}
-            onOpenCart={() => setIsCartOpen(true)}
-          />
-        ) : (
-          <>
-            <HeroScrollytelling
-              onExploreCatalog={scrollToCatalog}
-              onExploreCategory={handleSelectFooterCategory}
-              onOpenMyOrders={() => {
-                if (userEmail && userId) {
-                  setMyAccountTab("orders");
-                  setMyOrdersOpen(true);
-                } else {
-                  setAuthAdminMode(false);
-                  setAuthCheckoutPrompt(false);
-                  setPendingActionAfterAuth("orders");
-                  setAuthModalOpen(true);
-                }
-              }}
-            />
+        <HeroScrollytelling
+          onExploreCatalog={scrollToCatalog}
+          onExploreCategory={handleSelectFooterCategory}
+          onOpenMyOrders={() => {
+            if (userEmail && userId) {
+              setMyAccountTab("orders");
+              setMyOrdersOpen(true);
+            } else {
+              setAuthAdminMode(false);
+              setAuthCheckoutPrompt(false);
+              setPendingActionAfterAuth("orders");
+              setAuthModalOpen(true);
+            }
+          }}
+        />
 
-            <ArtworkPolicyBanner />
+        <AboutSection reviews={reviews} />
 
-            <ProductCatalog
-              activeCategory={activeCategory}
-              onCategoryChange={setActiveCategory}
-              onAddToCart={handleAddToCart}
-              onAddTiServiceToCart={handleAddTiServiceToCart}
-              onOpenCart={() => setIsCartOpen(true)}
-            />
+        <ArtworkPolicyBanner />
 
-            <SocialDesignSection />
-          </>
-        )}
+        <ProductCatalog
+          activeCategory={activeCategory}
+          onCategoryChange={setActiveCategory}
+          onAddToCart={handleAddToCart}
+          onAddTiServiceToCart={handleAddTiServiceToCart}
+          onOpenCart={() => setIsCartOpen(true)}
+        />
+
+        <SocialDesignSection />
+
+        <LocationAndReviewsSection onReviewSubmitted={loadReviews} />
 
         <TestimonialsAndFooter
           onSelectCategory={handleSelectFooterCategory}

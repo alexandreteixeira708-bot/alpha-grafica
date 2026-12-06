@@ -16,6 +16,7 @@ import {
   MessageCircle,
   CreditCard,
   Search,
+  Store,
 } from "lucide-react";
 import { AlphaLogo } from "./AlphaLogo";
 import { formatBRL } from "../data/catalog";
@@ -28,7 +29,7 @@ interface HeaderProps {
   onFocusSearch: () => void;
   userEmail: string | null;
   firstName: string | null;
-  activeView: "grafica" | "ti";
+  isTiTabActive?: boolean;
   onNavigateGraficaSection: (sectionId?: string) => void;
   onOpenFormatacaoTI: () => void;
   onOpenAuth: () => void;
@@ -45,7 +46,7 @@ export function Header({
   onFocusSearch,
   userEmail,
   firstName,
-  activeView,
+  isTiTabActive = false,
   onNavigateGraficaSection,
   onOpenFormatacaoTI,
   onOpenAuth,
@@ -89,43 +90,39 @@ export function Header({
 
         {/* Zone 2: Concise Single-Line Navigation with Uniform Icons */}
         <nav
-          className="hidden lg:flex items-center gap-3.5 xl:gap-6 text-xs xl:text-sm font-medium text-white/90"
+          className="hidden lg:flex items-center gap-3 xl:gap-5 text-xs xl:text-sm font-medium text-white/90"
           aria-label="Navegação principal"
         >
           <button
             type="button"
             onClick={() => onNavigateGraficaSection("topo")}
-            className={`flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              activeView === "grafica"
-                ? "text-white hover:text-[#F25C05]"
-                : "text-white/85 hover:text-[#F25C05]"
-            }`}
+            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
             <Home className="w-4 h-4 text-[#F25C05] shrink-0" />
             <span>Início</span>
           </button>
           <button
             type="button"
+            onClick={() => onNavigateGraficaSection("quem-somos")}
+            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+          >
+            <Store className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <span>Quem Somos</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigateGraficaSection("catalogo")}
-            className="flex items-center gap-2 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
             <LayoutGrid className="w-4 h-4 text-[#F25C05] shrink-0" />
             <span>Catálogo</span>
           </button>
           <button
             type="button"
-            onClick={() => onNavigateGraficaSection("design-redes-sociais")}
-            className="flex items-center gap-2 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
-          >
-            <Palette className="w-4 h-4 text-[#F25C05] shrink-0" />
-            <span>Design</span>
-          </button>
-          <button
-            type="button"
             onClick={onOpenFormatacaoTI}
-            aria-current={activeView === "ti" ? "page" : undefined}
-            className={`flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              activeView === "ti"
+            aria-current={isTiTabActive ? "page" : undefined}
+            className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              isTiTabActive
                 ? "text-[#F25C05] font-bold"
                 : "text-white/90 hover:text-[#F25C05]"
             }`}
@@ -135,8 +132,16 @@ export function Header({
           </button>
           <button
             type="button"
+            onClick={() => onNavigateGraficaSection("design-redes-sociais")}
+            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+          >
+            <Palette className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <span>Design Digital</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigateGraficaSection("rodape")}
-            className="flex items-center gap-2 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-white/90 hover:text-[#F25C05] transition-colors cursor-pointer"
           >
             <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
             <span>Atendimento</span>
@@ -384,12 +389,12 @@ export function Header({
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              onNavigateGraficaSection("politica-arte");
+              onNavigateGraficaSection("quem-somos");
             }}
             className="flex items-center gap-2 text-left px-4 py-3 rounded-2xl hover:bg-white/10 transition-colors cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 text-[#F25C05] shrink-0" />
-            <span>Regra de Criação de Arte</span>
+            <Store className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <span>Quem Somos</span>
           </button>
           <button
             type="button"
@@ -406,21 +411,10 @@ export function Header({
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              onNavigateGraficaSection("design-redes-sociais");
-            }}
-            className="flex items-center gap-2 text-left px-4 py-3 rounded-2xl hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <Palette className="w-4 h-4 text-[#F25C05] shrink-0" />
-            <span>Design & Redes Sociais</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
               onOpenFormatacaoTI();
             }}
             className={`flex items-center gap-2 text-left px-4 py-3 rounded-2xl transition-colors cursor-pointer ${
-              activeView === "ti"
+              isTiTabActive
                 ? "bg-[#F25C05]/20 text-[#F25C05]"
                 : "hover:bg-white/10"
             }`}
@@ -432,12 +426,34 @@ export function Header({
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
+              onNavigateGraficaSection("design-redes-sociais");
+            }}
+            className="flex items-center gap-2 text-left px-4 py-3 rounded-2xl hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <Palette className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <span>Design Digital</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onNavigateGraficaSection("politica-arte");
+            }}
+            className="flex items-center gap-2 text-left px-4 py-3 rounded-2xl hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <span>Regra de Criação de Arte</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
               onNavigateGraficaSection("rodape");
             }}
             className="flex items-center gap-2 text-left px-4 py-3 rounded-2xl hover:bg-white/10 transition-colors cursor-pointer"
           >
             <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
-            <span>Atendimento & WhatsApp</span>
+            <span>Atendimento</span>
           </button>
         </nav>
       )}

@@ -9,12 +9,12 @@ interface FooterSectionProps {
 
 const FOOTER_QUICK_CATEGORIES: MainCategory[] = [
   "Serviços Digitais",
-  "Contratos & Formatação",
   "Impressões & Xerox",
   "Plastificação & QR Code",
   "Personalizados",
   "Mimos & Polaroids",
   "Gráfica Rápida & Agendas",
+  "Formatação & TI",
 ];
 
 export function TestimonialsAndFooter({
@@ -94,16 +94,21 @@ export function TestimonialsAndFooter({
 
           <div className="md:col-span-4 space-y-3">
             <h3 className="font-[family-name:var(--font-display)] font-bold text-sm text-white">
-              Atendimento & Pagamento
+              Horário, Atendimento & Pagamento
             </h3>
-            <ul className="space-y-2.5 text-xs sm:text-sm text-[#F4F6FA]/80">
+            <ul className="space-y-2.5 text-xs sm:text-sm text-[#F4F6FA]/85">
+              <li className="flex items-start gap-2.5">
+                <Clock className="w-4 h-4 text-[#F25C05] shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-bold text-white">Horário de Funcionamento</p>
+                  <p>• Segunda a Sexta: 09h às 12h e 13h às 17h</p>
+                  <p>• Sábado: 10h às 12h e 14h às 16h</p>
+                  <p>• Domingo: Fechado</p>
+                </div>
+              </li>
               <li className="flex items-start gap-2.5">
                 <CreditCard className="w-4 h-4 text-[#F25C05] shrink-0 mt-0.5" />
                 <span>Pix PagBank, Cartão de Crédito/Débito (até 12x) e Dinheiro.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-[#F25C05] shrink-0 mt-0.5" />
-                <span>Monte seu pedido online, pague com Pix ou Cartão e acompanhe em tempo real (WhatsApp para dúvidas e orçamentos especiais).</span>
               </li>
               <li>
                 <a
@@ -118,7 +123,7 @@ export function TestimonialsAndFooter({
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-[#F25C05] shrink-0 mt-0.5" />
-                <span>Rua Flor de Santana, 1016 - Ancuri / Fortaleza - CE</span>
+                <span>Rua Flor de Santana, Nº 1016 — Santa Fé, Fortaleza – CE</span>
               </li>
             </ul>
           </div>
@@ -130,7 +135,7 @@ export function TestimonialsAndFooter({
             <Bike className="w-5 h-5" />
           </div>
           <p className="text-xs sm:text-sm text-[#F4F6FA]/90 leading-relaxed">
-            <strong className="text-white">Entregas e Retiradas:</strong> Não realizamos entregas próprias. Trabalhamos com retirada no local ou envio via Moto Uber / 99Moto (solicitação e frete por conta do cliente).
+            <strong className="text-white">Entregas e Retiradas:</strong> Não realizamos entregas próprias. Trabalhamos com retirada no local ou envio via Moto Uber / 99Moto (solicitação e frete por conta do cliente). <strong className="text-[#F5D6BA]">Atenção ao intervalo de almoço antes de solicitar Uber Moto / 99Moto.</strong>
           </p>
         </div>
 

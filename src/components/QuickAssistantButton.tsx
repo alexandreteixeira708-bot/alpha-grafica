@@ -36,7 +36,7 @@ const QUICK_TOPICS: QuickTopic[] = [
     id: "delivery",
     question: "Prazos e Entrega (Fortaleza)",
     answer:
-      "Produzimos em Fortaleza (Rua Flor de Santana, 1016 - Ancuri) com entrega ágil. Você pode retirar no local sem custo ou solicitar envio via Moto Uber / 99Moto (por conta do cliente).",
+      "Produzimos em Fortaleza (Rua Flor de Santana, Nº 1016 — Santa Fé). Você pode retirar no local sem custo ou enviar Moto Uber / 99Moto (por conta do cliente). Atenção ao intervalo de almoço (12h às 13h na semana / 12h às 14h no sábado) antes de solicitar.",
     icon: Truck,
   },
   {

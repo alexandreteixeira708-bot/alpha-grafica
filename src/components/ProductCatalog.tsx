@@ -133,10 +133,10 @@ function CatalogProductCard({
         loading="lazy"
         referrerPolicy="no-referrer"
         onError={() => setImageFailed(true)}
-        className="w-full h-[140px] sm:h-40 object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
       />
     ) : (
-      <div className="w-full h-[140px] sm:h-40 px-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-[#EAF0FA] to-[#DCE6F7]">
+      <div className="w-full h-full px-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-[#EAF0FA] to-[#DCE6F7]">
         <span className="text-[11px] font-bold text-[#F25C05]">
           {product.category}
         </span>
@@ -155,8 +155,8 @@ function CatalogProductCard({
   return (
     <article className="group flex flex-col h-full rounded-2xl bg-white border border-[#0A1145]/12 shadow-[0_6px_20px_rgba(10,17,69,0.05)] hover:-translate-y-0.5 hover:border-[#F25C05]/55 hover:shadow-[0_12px_28px_rgba(10,17,69,0.09)] transition-all overflow-hidden">
       <div className="flex flex-col flex-1">
-        {/* Product Photo + Click-Only Care Button */}
-        <div className="relative w-full h-[140px] sm:h-40 shrink-0 overflow-hidden bg-[#E6ECF5] border-b border-[#0A1145]/10">
+        {/* Product Photo (1:1 square studio ratio) + Click-Only Care Button */}
+        <div className="relative w-full aspect-square shrink-0 overflow-hidden bg-[#F4F6FA] border-b border-[#0A1145]/10">
           {renderImageContent()}
           {careInstructions && (
             <button
@@ -225,6 +225,11 @@ function CatalogProductCard({
           {/* Price Block + Compact Bulk Rule */}
           <div className="pt-0.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <div className="flex flex-wrap items-baseline gap-1.5">
+              {product.pricePrefix && (
+                <span className="text-xs font-bold text-[#F25C05]">
+                  {product.pricePrefix}
+                </span>
+              )}
               <span className="text-xl sm:text-2xl font-extrabold text-[#0A1145] tabular-nums">
                 {formatBRL(unitPrice)}
               </span>
@@ -262,8 +267,8 @@ function CatalogProductCard({
             )}
           </div>
 
-          {/* Price Range Warning */}
-          {product.priceRangeNote && (
+          {/* Price Range Warning (only shown if card does not already use pricePrefix) */}
+          {product.priceRangeNote && !product.pricePrefix && (
             <div className="rounded-lg bg-amber-50 border border-amber-200/80 px-2.5 py-1 text-[10px] font-medium text-amber-900 leading-snug">
               {product.priceRangeNote}
             </div>
@@ -537,17 +542,21 @@ export function ProductCatalog({
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {
       "Mais Pedidos": CATALOG_PRODUCTS.filter((p) => p.isBestSeller).length,
-      Todos: CATALOG_PRODUCTS.length + 2,
+      Todos: CATALOG_PRODUCTS.length,
     };
     for (const p of CATALOG_PRODUCTS) {
       map[p.category] = (map[p.category] ?? 0) + 1;
     }
-    map["Contratos & Formatação"] = (map["Contratos & Formatação"] ?? 0) + 2;
+    map["Formatação & TI"] = 2;
     return map;
   }, []);
 
   const subcategoriesForActive = useMemo(() => {
-    if (activeCategory === "Todos" || activeCategory === "Mais Pedidos") {
+    if (
+      activeCategory === "Todos" ||
+      activeCategory === "Mais Pedidos" ||
+      activeCategory === "Formatação & TI"
+    ) {
       return [];
     }
     const unique = Array.from(
@@ -557,19 +566,25 @@ export function ProductCatalog({
         )
       )
     );
-    if (activeCategory === "Contratos & Formatação") {
-      unique.push("Formatação & TI (Simuladores)");
-    }
     return ["Todas", ...unique];
   }, [activeCategory]);
 
   const handleCategorySelect = (category: MainCategory) => {
     onCategoryChange(category);
     setActiveSubcategory("Todas");
+    if (category === "Formatação & TI") {
+      setSearchQuery("");
+    }
   };
 
   const filteredProducts = useMemo(() => {
     const normalizedQuery = normalizeText(searchQuery);
+    const searchTokens =
+      normalizedQuery === "caneca" || normalizedQuery === "canecas"
+        ? ["caneca", "xicara"]
+        : normalizedQuery.endsWith("s") && normalizedQuery.length > 3
+          ? [normalizedQuery, normalizedQuery.slice(0, -1)]
+          : [normalizedQuery];
 
     return CATALOG_PRODUCTS.filter((product) => {
       if (activeCategory === "Mais Pedidos") {
@@ -602,34 +617,11 @@ export function ProductCatalog({
         ].join(" ")
       );
 
-      return haystack.includes(normalizedQuery);
+      return searchTokens.some((token) => haystack.includes(token));
     });
   }, [activeCategory, activeSubcategory, searchQuery]);
 
-  const showTiSimulatorsInCatalog = useMemo(() => {
-    const normalizedQuery = normalizeText(searchQuery);
-    if (normalizedQuery) {
-      const tiTerms = [
-        "format",
-        "notebook",
-        "computador",
-        "pc",
-        "celular",
-        "iphone",
-        "ios",
-        "android",
-        "windows",
-        "ssd",
-        "backup",
-      ];
-      return tiTerms.some((term) => normalizedQuery.includes(term));
-    }
-    return (
-      activeCategory === "Contratos & Formatação" &&
-      (activeSubcategory === "Todas" ||
-        activeSubcategory === "Formatação & TI (Simuladores)")
-    );
-  }, [activeCategory, activeSubcategory, searchQuery]);
+  const showTiSimulatorsInCatalog = activeCategory === "Formatação & TI";
 
   return (
     <section
@@ -641,7 +633,7 @@ export function ProductCatalog({
         <div className="scroll-mt-32 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <p className="text-xs font-bold tracking-wide text-[#F25C05]">
-              Tabela Oficial · {CATALOG_PRODUCTS.length + 2} Serviços & Produtos
+              Tabela Oficial · {CATALOG_PRODUCTS.length} Serviços & Produtos
             </p>
             <h2 className="font-[family-name:var(--font-display)] font-extrabold text-[clamp(1.65rem,3.2vw,2.6rem)] leading-[1.1] text-[#0A1145] [text-wrap:balance]">
               Catálogo Completo Alpha Gráfica
@@ -658,7 +650,7 @@ export function ProductCatalog({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder='Buscar "caneca", "gov", "180g", "QR code"...'
+              placeholder="Busque por xícara, cartão, adesivo, azulejo..."
               aria-label="Buscar produtos e serviços no catálogo"
               className="w-full min-h-[46px] rounded-full bg-white border border-[#0A1145]/15 pl-11 pr-10 py-3 text-sm text-[#0A1145] placeholder:text-[#0A1145]/45 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05]"
             />
@@ -675,20 +667,20 @@ export function ProductCatalog({
           </div>
         </div>
 
-        {/* Main Category Tabs & Subcategory Horizontal Touch Strip */}
+        {/* Main Category Tabs & Subcategory Touch Bar (wraps cleanly >=768px so no label is cropped) */}
         <div className="space-y-3">
           <div className="relative">
             {canScrollLeft && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-0 top-0 bottom-1 w-8 bg-gradient-to-r from-[#F4F6FA] to-transparent z-10"
+                className="md:hidden pointer-events-none absolute left-0 top-0 bottom-1 w-6 bg-gradient-to-r from-[#F4F6FA] to-transparent z-10"
               />
             )}
 
             <div
               ref={categoryListRef}
               onScroll={updateCategoryScrollIndicators}
-              className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar -mx-4 pl-4 pr-12 sm:mx-0 sm:pl-0 sm:pr-12 pb-1"
+              className="flex md:flex-wrap items-center gap-2 overflow-x-auto md:overflow-visible whitespace-nowrap no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 pb-1"
               role="tablist"
               aria-label="Categorias principais"
             >
@@ -724,11 +716,11 @@ export function ProductCatalog({
                   </button>
                 );
               })}
-              <span aria-hidden="true" className="w-6 shrink-0" />
+              <span aria-hidden="true" className="w-4 shrink-0 md:hidden" />
             </div>
 
             {canScrollRight && (
-              <div className="pointer-events-none absolute right-0 top-0 bottom-1 w-14 bg-gradient-to-l from-[#F4F6FA] via-[#F4F6FA]/90 to-transparent flex items-center justify-end pr-0.5 z-10">
+              <div className="md:hidden pointer-events-none absolute right-0 top-0 bottom-1 w-12 bg-gradient-to-l from-[#F4F6FA] via-[#F4F6FA]/85 to-transparent flex items-center justify-end pr-0.5 z-10">
                 <button
                   type="button"
                   onClick={() => {
@@ -807,13 +799,13 @@ export function ProductCatalog({
           </div>
         )}
 
-        {/* Interactive TI Simulators inside Contratos & Formatação or TI Search */}
-        {showTiSimulatorsInCatalog && (
+        {/* Responsive Product Grid (01-51) OR Exclusive Formatação & TI Tab */}
+        {showTiSimulatorsInCatalog ? (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
                 <p className="text-xs font-bold tracking-wide text-[#F25C05]">
-                  Formatação & TI · Cálculo Automático
+                  Formatação & TI · Orçamento Automático
                 </p>
                 <h3 className="font-[family-name:var(--font-display)] font-extrabold text-xl sm:text-2xl text-[#0A1145]">
                   Simuladores de Formatação (PC, Notebook e Celular)
@@ -829,10 +821,7 @@ export function ProductCatalog({
               onOpenCart={onOpenCart}
             />
           </div>
-        )}
-
-        {/* Responsive Product Grid: 1 col mobile, 2 cols tablet, 3-4 cols desktop */}
-        {filteredProducts.length === 0 && !showTiSimulatorsInCatalog ? (
+        ) : filteredProducts.length === 0 ? (
           <div className="rounded-3xl bg-white border border-[#0A1145]/10 p-8 sm:p-10 text-center space-y-3">
             <p className="font-[family-name:var(--font-display)] font-bold text-lg text-[#0A1145]">
               Nenhum item encontrado para “{searchQuery}”
@@ -849,7 +838,7 @@ export function ProductCatalog({
                 }}
                 className="min-h-[44px] rounded-full bg-[#0A1145] text-white text-xs font-bold px-5 py-2.5 cursor-pointer"
               >
-                Mostrar Todos os {CATALOG_PRODUCTS.length + 2} Itens
+                Mostrar Todos os {CATALOG_PRODUCTS.length} Itens
               </button>
               <a
                 href={buildWhatsAppUrl(
@@ -864,8 +853,8 @@ export function ProductCatalog({
               </a>
             </div>
           </div>
-        ) : filteredProducts.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-stretch gap-5 sm:gap-6">
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-stretch gap-5 sm:gap-6">
             {filteredProducts.map((product) => (
               <CatalogProductCard
                 key={product.id}
@@ -877,7 +866,7 @@ export function ProductCatalog({
               />
             ))}
           </div>
-        ) : null}
+        )}
       </div>
 
       {/* Lightweight Click-Only Care Instructions Modal */}

@@ -12,6 +12,7 @@ import { CustomCartServiceData, formatBRL } from "../data/catalog";
 interface FormatacaoTISimulatorsProps {
   onAddTiServiceToCart: (service: CustomCartServiceData) => void;
   onOpenCart?: () => void;
+  startCode?: number;
 }
 
 const PC_BASE_PRICE = 50.0;
@@ -87,6 +88,7 @@ function formatPriceDelta(extra: number): string {
 export function FormatacaoTISimulators({
   onAddTiServiceToCart,
   onOpenCart,
+  startCode,
 }: FormatacaoTISimulatorsProps) {
   // Simulador 1: Computadores e Notebooks (inicia totalmente desmarcado)
   const [pcDeviceId, setPcDeviceId] = useState<
@@ -267,7 +269,10 @@ export function FormatacaoTISimulators({
           <div className="space-y-1.5 pb-3 border-b border-[#0A1145]/10">
             <p className="text-xs font-bold text-[#F25C05] flex items-center gap-1.5">
               <Laptop className="w-4 h-4 shrink-0" />
-              <span>Computadores & Notebooks</span>
+              <span>
+                {startCode ? `${String(startCode).padStart(2, "0")} · ` : ""}
+                Computadores & Notebooks
+              </span>
             </p>
             <h2 className="font-[family-name:var(--font-display)] font-extrabold text-xl sm:text-2xl text-[#0A1145] leading-snug">
               Simule o valor da formatação do seu aparelho
@@ -514,7 +519,10 @@ export function FormatacaoTISimulators({
           <div className="space-y-1.5 pb-3 border-b border-[#0A1145]/10">
             <p className="text-xs font-bold text-[#F25C05] flex items-center gap-1.5">
               <Smartphone className="w-4 h-4 shrink-0" />
-              <span>Smartphones Android & iOS</span>
+              <span>
+                {startCode ? `${String(startCode + 1).padStart(2, "0")} · ` : ""}
+                Smartphones Android & iOS
+              </span>
             </p>
             <h2 className="font-[family-name:var(--font-display)] font-extrabold text-xl sm:text-2xl text-[#0A1145] leading-snug">
               Simule o valor da formatação do seu celular
