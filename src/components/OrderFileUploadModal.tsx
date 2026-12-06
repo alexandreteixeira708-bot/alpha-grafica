@@ -4,7 +4,6 @@ import {
   FileText,
   X,
   MessageCircle,
-  Lock,
   CheckCircle2,
   AlertCircle,
   Trash2,
@@ -17,15 +16,17 @@ import {
   formatFileSize,
   getOrderLocalMeta,
   isAllowedUploadFile,
-  saveOrderLocalMeta,
 } from "../lib/pagbank";
 import {
+  PedidoRecord,
   WHATSAPP_LOJA,
   buildDirectPrintUploadWhatsAppMessage,
   formatWhatsAppDirectLink,
 } from "../lib/supabase";
 import {
   isSafeHttpsUrl,
+  markOrderNoReferences,
+  notificarArquivoEnviadoDono,
   uploadArquivoClienteStorage,
 } from "../services/pagbankService";
 
@@ -34,6 +35,8 @@ interface OrderFileUploadModalProps {
   orderId: string;
   orderCode: string;
   itemsSummary: string;
+  isCreateArtwork?: boolean;
+  orderData?: Partial<PedidoRecord>;
   initialFileUrl?: string | null;
   initialFileName?: string | null;
   onClose: () => void;
@@ -49,6 +52,8 @@ export function OrderFileUploadModal({
   orderId,
   orderCode,
   itemsSummary,
+  isCreateArtwork = false,
+  orderData,
   initialFileUrl,
   initialFileName,
   onClose,
@@ -63,17 +68,18 @@ export function OrderFileUploadModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [noReferencesConfirmed, setNoReferencesConfirmed] = useState(false);
 
   useEffect(() => {
     if (!open || !orderId) return;
     const existing = getOrderLocalMeta(orderId);
+    const hasExistingUrl = isSafeHttpsUrl(initialFileUrl);
     setSelectedFile(null);
     setSavedFileName(initialFileName || existing?.uploadedFileName || "");
     setSavedFileSize(existing?.uploadedFileSize ?? 0);
-    setSavedFileUrl(
-      isSafeHttpsUrl(initialFileUrl) ? (initialFileUrl as string) : ""
-    );
-    setSentSuccess(Boolean(existing?.whatsappDispatchedAt));
+    setSavedFileUrl(hasExistingUrl ? (initialFileUrl as string) : "");
+    setSentSuccess(Boolean(hasExistingUrl));
+    setNoReferencesConfirmed(Boolean(existing?.noReferencesAcknowledged));
     setErrorMsg(null);
   }, [open, orderId, initialFileName, initialFileUrl]);
 
@@ -81,19 +87,24 @@ export function OrderFileUploadModal({
 
   const activeFileName = selectedFile?.name || savedFileName;
   const activeFileSize = selectedFile?.size || savedFileSize;
-  const hasFileInCloud = Boolean(activeFileName && isSafeHttpsUrl(savedFileUrl));
-  const hasAnyFile = Boolean(activeFileName);
+  const hasFileInCloud = Boolean(
+    savedFileName && isSafeHttpsUrl(savedFileUrl) && !selectedFile
+  );
 
-  const previewMessage = buildDirectPrintUploadWhatsAppMessage({
-    orderCode,
-    itemsSummary,
-    fileName: activeFileName || "[NOME_DO_ARQUIVO]",
-    fileUrl: hasFileInCloud ? savedFileUrl : undefined,
-  });
+  const whatsappUrl = formatWhatsAppDirectLink(
+    WHATSAPP_LOJA,
+    buildDirectPrintUploadWhatsAppMessage({
+      orderCode,
+      itemsSummary,
+      fileName: activeFileName || "arte do pedido",
+      fileUrl: hasFileInCloud ? savedFileUrl : undefined,
+    })
+  );
 
-  const handlePickedFile = async (file: File | undefined | null) => {
+  const handlePickedFile = (file: File | undefined | null) => {
     if (!file) return;
     setErrorMsg(null);
+    setSentSuccess(false);
 
     if (!isAllowedUploadFile(file.name)) {
       setErrorMsg(
@@ -107,43 +118,46 @@ export function OrderFileUploadModal({
       return;
     }
 
+    setSelectedFile(file);
+    setNoReferencesConfirmed(false);
+  };
+
+  const handleSendToTeam = async () => {
+    if (!selectedFile || uploading) return;
     setUploading(true);
+    setErrorMsg(null);
+
     try {
-      const uploaded = await uploadArquivoClienteStorage(orderId, file);
-      setSelectedFile(file);
+      const uploaded = await uploadArquivoClienteStorage(orderId, selectedFile);
       setSavedFileName(uploaded.arquivoNome);
-      setSavedFileSize(file.size);
+      setSavedFileSize(selectedFile.size);
       setSavedFileUrl(uploaded.arquivoUrl);
+      setSelectedFile(null);
+      setSentSuccess(true);
+      setNoReferencesConfirmed(false);
+
+      await notificarArquivoEnviadoDono(
+        orderId,
+        uploaded.arquivoUrl,
+        orderData
+      );
+
+      onFileDispatched?.(orderId, uploaded.arquivoNome, uploaded.arquivoUrl);
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Não foi possível enviar o arquivo para o servidor."
+          : "Não foi possível enviar o arquivo para nossa equipe."
       );
     } finally {
       setUploading(false);
     }
   };
 
-  const handleDispatchWhatsApp = () => {
-    if (!hasFileInCloud) return;
-
-    saveOrderLocalMeta(orderId, {
-      uploadedFileName: activeFileName,
-      uploadedFileSize: activeFileSize,
-      whatsappDispatchedAt: new Date().toISOString(),
-    });
-    setSentSuccess(true);
-    onFileDispatched?.(orderId, activeFileName, savedFileUrl);
-
-    const whatsappUrl = formatWhatsAppDirectLink(WHATSAPP_LOJA, previewMessage);
-    const link = document.createElement("a");
-    link.href = whatsappUrl;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleNoReferences = async () => {
+    setErrorMsg(null);
+    setNoReferencesConfirmed(true);
+    await markOrderNoReferences(orderId);
   };
 
   return (
@@ -164,7 +178,9 @@ export function OrderFileUploadModal({
               id="upload-order-modal-title"
               className="font-[family-name:var(--font-display)] font-extrabold text-base sm:text-lg leading-tight"
             >
-              Envie seu Arquivo para Impressão
+              {isCreateArtwork
+                ? "Referências para Criação de Arte"
+                : "Envie seu Arquivo para Impressão"}
             </h3>
           </div>
           <button
@@ -183,178 +199,217 @@ export function OrderFileUploadModal({
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <div>
               <p className="font-bold">
-                Seu pedido foi aprovado e aguarda o arquivo pronto!
+                {isCreateArtwork
+                  ? "Pagamento aprovado! Sua arte será criada pela nossa equipe."
+                  : "Seu pedido foi aprovado e aguarda o arquivo final!"}
               </p>
               <p className="text-emerald-800/85 mt-0.5">
-                Anexe o PDF ou imagem abaixo para enviarmos com segurança para a nuvem e liberar o envio no WhatsApp da Alpha Gráfica.
+                {isCreateArtwork
+                  ? "Você pode enviar fotos, logotipo ou referências visuais abaixo, ou clicar em \"Não tenho referências, aguardar contato\"."
+                  : "Atenção: o pedido só entra em produção após o envio do arquivo (.PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI)."}
               </p>
             </div>
           </div>
 
-          {/* Mandatory Drag & Drop Zone */}
-          <div>
-            <label className="block text-xs font-bold text-[#0A1145] mb-1.5">
-              1. Anexar arquivo obrigatório{" "}
-              <span className="text-[#F25C05]">*</span>
-            </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.zip,.cdr,.ai"
+            onChange={(e) => {
+              handlePickedFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+            className="hidden"
+          />
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.png,.jpg,.jpeg,.zip,.cdr"
-              onChange={(e) => handlePickedFile(e.target.files?.[0])}
-              className="hidden"
-            />
+          {sentSuccess && hasFileInCloud ? (
+            <div className="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 space-y-2.5">
+              <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>Arquivo enviado com sucesso para nossa equipe!</span>
+              </div>
 
-            {!hasAnyFile || uploading ? (
+              <div className="rounded-xl bg-white border border-emerald-200 p-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#0A1145] truncate">
+                      {savedFileName}
+                    </p>
+                    {activeFileSize > 0 && (
+                      <p className="text-[11px] text-[#0A1145]/60 tabular-nums">
+                        {formatFileSize(activeFileSize)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <a
+                  href={savedFileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
+                >
+                  <span>Abrir</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+
               <button
                 type="button"
-                disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
+                className="text-xs font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
+              >
+                Trocar / enviar outro arquivo
+              </button>
+            </div>
+          ) : isCreateArtwork && noReferencesConfirmed && !selectedFile ? (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+              <div className="flex items-start gap-2 text-xs font-bold text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  Confirmado! Nossa equipe entrará em contato para criar sua arte do zero.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setNoReferencesConfirmed(false);
+                  fileInputRef.current?.click();
                 }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  handlePickedFile(e.dataTransfer.files?.[0]);
-                }}
-                className={`w-full rounded-2xl border-2 border-dashed px-4 py-7 flex flex-col items-center justify-center text-center transition-colors ${
-                  uploading
-                    ? "border-[#F25C05] bg-[#F25C05]/[0.06] cursor-wait"
-                    : isDragging
+                className="text-xs font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
+              >
+                Anexar uma foto ou referência agora
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <label className="block text-xs font-bold text-[#0A1145]">
+                {isCreateArtwork
+                  ? "Anexar fotos ou referências (opcional)"
+                  : "Anexar arquivo obrigatório *"}
+              </label>
+
+              {!selectedFile ? (
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    handlePickedFile(e.dataTransfer.files?.[0]);
+                  }}
+                  className={`w-full rounded-2xl border-2 border-dashed px-4 py-7 flex flex-col items-center justify-center text-center transition-colors ${
+                    isDragging
                       ? "border-[#F25C05] bg-[#F25C05]/10 cursor-pointer"
                       : "border-[#0A1145]/25 bg-[#F4F6FA] hover:border-[#F25C05] hover:bg-[#F25C05]/[0.04] cursor-pointer"
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center mb-2.5">
-                  {uploading ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  ) : (
+                  }`}
+                >
+                  <div className="w-11 h-11 rounded-2xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center mb-2.5">
                     <UploadCloud className="w-5 h-5" />
-                  )}
-                </div>
-                <p className="text-sm font-extrabold text-[#0A1145]">
-                  {uploading
-                    ? "Enviando arquivo para a nuvem..."
-                    : "Clique ou arraste o arquivo aqui"}
-                </p>
-                <p className="text-[11px] text-[#0A1145]/65 mt-1">
-                  Formatos aceitos: .PDF, .PNG, .JPG, .JPEG, .ZIP ou .CDR (até 50 MB)
-                </p>
-              </button>
-            ) : (
-              <div className="rounded-2xl border border-emerald-300 bg-emerald-50/70 p-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                    <FileText className="w-5 h-5" />
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#0A1145] truncate">
-                      {activeFileName}
-                    </p>
-                    <p className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1.5">
-                      <span>
-                        Salvo na nuvem
-                        {activeFileSize > 0
-                          ? ` • ${formatFileSize(activeFileSize)}`
-                          : ""}
-                      </span>
-                      {hasFileInCloud && (
-                        <a
-                          href={savedFileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-0.5 underline text-[#0A1145] hover:text-[#F25C05]"
-                        >
-                          <span>Abrir</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </p>
+                  <p className="text-sm font-extrabold text-[#0A1145]">
+                    Clique ou arraste o arquivo aqui
+                  </p>
+                  <p className="text-[11px] text-[#0A1145]/65 mt-1">
+                    Formatos aceitos: .PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI (até 50 MB)
+                  </p>
+                </button>
+              ) : (
+                <div className="rounded-2xl border border-[#0A1145]/20 bg-[#F4F6FA] p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center shrink-0">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#0A1145] truncate">
+                        {selectedFile.name}
+                      </p>
+                      <p className="text-[11px] text-[#0A1145]/65 tabular-nums">
+                        {formatFileSize(selectedFile.size)} · Pronto para enviar
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="rounded-full bg-white border border-[#0A1145]/15 px-3 py-1.5 text-[11px] font-bold text-[#0A1145] hover:border-[#F25C05] cursor-pointer"
-                  >
-                    Trocar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedFile(null);
-                      setSavedFileName("");
-                      setSavedFileSize(0);
-                      setSavedFileUrl("");
-                    }}
+                    disabled={uploading}
+                    onClick={() => setSelectedFile(null)}
                     aria-label="Remover arquivo selecionado"
-                    className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              </div>
-            )}
+              )}
 
-            {errorMsg && (
-              <p className="mt-2 text-xs font-semibold text-red-600 flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{errorMsg}</span>
-              </p>
-            )}
-          </div>
-
-          {/* Dynamic WhatsApp Message Preview */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-[#0A1145]">
-              2. Mensagem automática para o WhatsApp da Gráfica
-            </label>
-            <div className="rounded-2xl bg-[#F4F6FA] border border-[#0A1145]/12 p-3.5 text-xs text-[#0A1145]/85 leading-relaxed whitespace-pre-line break-words">
-              {previewMessage}
-            </div>
-          </div>
-
-          {!hasFileInCloud && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 flex items-center gap-2 text-xs font-bold text-amber-900">
-              <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Anexe o PDF ou imagem acima para liberar o envio</span>
+              {isCreateArtwork && !selectedFile && (
+                <button
+                  type="button"
+                  onClick={handleNoReferences}
+                  className="w-full min-h-[42px] rounded-full border border-[#0A1145]/20 bg-white hover:border-[#F25C05] hover:text-[#F25C05] text-[#0A1145] text-xs font-bold px-4 py-2 transition-colors cursor-pointer"
+                >
+                  Não tenho referências, aguardar contato
+                </button>
+              )}
             </div>
           )}
 
-          {sentSuccess && (
-            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-xs font-bold text-emerald-800">
-              ✓ Arquivo enviado para a nuvem e vinculado ao pedido #{orderCode}!
-            </div>
+          {errorMsg && (
+            <p className="text-xs font-semibold text-red-600 flex items-center gap-1.5">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </p>
           )}
         </div>
 
         {/* Footer CTA */}
         <div className="px-5 py-4 border-t border-[#0A1145]/10 bg-[#F4F6FA] flex flex-col sm:flex-row gap-2 shrink-0">
-          <button
-            type="button"
-            disabled={!hasFileInCloud || uploading}
-            onClick={handleDispatchWhatsApp}
-            className={`flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-xs sm:text-sm font-extrabold transition-all ${
-              hasFileInCloud && !uploading
-                ? "bg-[#25D366] hover:bg-[#1fb857] text-[#052914] shadow-lg cursor-pointer"
-                : "bg-[#0A1145]/15 text-[#0A1145]/45 cursor-not-allowed"
-            }`}
-          >
-            <MessageCircle className="w-4 h-4 shrink-0" />
-            <span>Enviar Arquivo e Mensagem no WhatsApp</span>
-          </button>
+          {selectedFile ? (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={handleSendToTeam}
+              className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-65 text-white px-5 py-3 text-xs sm:text-sm font-extrabold shadow-lg transition-colors cursor-pointer"
+            >
+              {uploading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Enviando para nossa equipe...</span>
+                </>
+              ) : (
+                <>
+                  <UploadCloud className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isCreateArtwork
+                      ? "Enviar Referência para Equipe"
+                      : "Enviar Arquivo para Produção"}
+                  </span>
+                </>
+              )}
+            </button>
+          ) : (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full bg-[#0A1145] hover:bg-[#131d6b] text-white px-5 py-3 text-xs sm:text-sm font-extrabold transition-colors"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0 text-[#F25C05]" />
+              <span>Falar no WhatsApp</span>
+            </a>
+          )}
 
           <button
             type="button"
             onClick={onClose}
             className="min-h-[46px] rounded-full bg-white border border-[#0A1145]/15 hover:border-[#0A1145]/35 px-4 py-2.5 text-xs font-bold text-[#0A1145] cursor-pointer"
           >
-            {sentSuccess ? "Concluir" : "Enviar depois"}
+            {sentSuccess || noReferencesConfirmed ? "Concluir" : "Fechar"}
           </button>
         </div>
       </div>

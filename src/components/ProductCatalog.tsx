@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   X,
@@ -12,7 +12,7 @@ import {
   Palette,
   Star,
   Info,
-  Gift,
+  ChevronRight,
 } from "lucide-react";
 import {
   ARTWORK_CREATION_BASE_FEE,
@@ -141,12 +141,6 @@ function CatalogProductCard({
         </span>
       </div>
     );
-
-  const shortGiftLabel = (id: GiftBoxChoice): string => {
-    if (id === "none") return "Sem caixa";
-    if (id === "stock") return "Pronta";
-    return "Personalizada";
-  };
 
   const hasCardSelectors = Boolean(
     (product.addons && product.addons.length > 0) ||
@@ -398,66 +392,32 @@ function CatalogProductCard({
             </div>
           )}
 
-          {/* Compact Side-by-Side Gift Box Selector for Mugs / Xícaras */}
+          {/* Compact Single-Line Gift Box Checkbox */}
           {product.hasGiftBoxOptions && (
-            <div className="space-y-1 pt-0.5">
-              <p className="text-[11px] font-bold text-[#0A1145] flex items-center gap-1">
-                <Gift className="w-3 h-3 text-[#F25C05] shrink-0" />
-                <span>Caixinha para Presente</span>
-              </p>
-
-              <div className="grid grid-cols-3 gap-1.5">
-                {GIFT_BOX_OPTIONS.map((opt) => {
-                  const selected = giftBoxChoice === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      title={opt.label}
-                      aria-label={`${opt.label} (${
-                        opt.unitPrice === 0
-                          ? "+ R$ 0,00"
-                          : `+ ${formatBRL(opt.unitPrice)}/un.`
-                      })`}
-                      aria-pressed={selected}
-                      onClick={() => setGiftBoxChoice(opt.id)}
-                      className={`min-h-[38px] rounded-xl border px-1.5 py-1.5 text-center transition-all cursor-pointer flex flex-col items-center justify-center ${
-                        selected
-                          ? opt.unitPrice > 0
-                            ? "border-[#F25C05] bg-[#F25C05] text-white shadow-sm"
-                            : "border-[#0A1145] bg-[#0A1145] text-white shadow-sm"
-                          : "border-[#0A1145]/15 bg-[#F4F6FA] text-[#0A1145] hover:border-[#0A1145]/35"
-                      }`}
-                    >
-                      <span className="text-[10px] sm:text-[11px] font-bold leading-tight truncate max-w-full">
-                        {shortGiftLabel(opt.id)}
-                      </span>
-                      <span
-                        className={`text-[10px] font-bold tabular-nums leading-tight mt-0.5 ${
-                          selected
-                            ? "text-white/95"
-                            : opt.unitPrice === 0
-                              ? "text-[#0A1145]/60"
-                              : "text-[#F25C05]"
-                        }`}
-                      >
-                        {opt.unitPrice === 0
-                          ? "+ R$ 0"
-                          : `+ R$ ${opt.unitPrice}/un`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {selectedGiftBoxOption &&
-                selectedGiftBoxOption.unitPrice > 0 &&
-                quantity > 1 && (
-                  <p className="text-[10px] font-semibold text-[#F25C05] tabular-nums">
-                    {selectedGiftBoxOption.label}: +{" "}
-                    {formatBRL(giftBoxTotal)} para {quantity} un.
-                  </p>
-                )}
-            </div>
+            <label
+              className={`min-h-[36px] flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                giftBoxChoice !== "none"
+                  ? "border-[#F25C05] bg-[#F25C05]/[0.07]"
+                  : "border-[#0A1145]/12 bg-[#F4F6FA] hover:border-[#0A1145]/25"
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={giftBoxChoice !== "none"}
+                onChange={(e) =>
+                  setGiftBoxChoice(e.target.checked ? "stock" : "none")
+                }
+                className="accent-[#F25C05] w-3.5 h-3.5 rounded shrink-0 cursor-pointer"
+              />
+              <span className="leading-tight text-[#0A1145] flex-1 flex items-center justify-between gap-2 min-w-0">
+                <span className="font-semibold truncate">
+                  Caixinha para presente
+                </span>
+                <span className="text-[10px] font-bold text-[#F25C05] tabular-nums shrink-0">
+                  + R$ 3,00/un.
+                </span>
+              </span>
+            </label>
           )}
             </div>
           )}
@@ -537,6 +497,25 @@ export function ProductCatalog({
     product: CatalogProduct;
     tips: string[];
   } | null>(null);
+  const categoryListRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+
+  const updateCategoryScrollIndicators = () => {
+    const el = categoryListRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 8);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+  };
+
+  useEffect(() => {
+    updateCategoryScrollIndicators();
+    window.addEventListener("resize", updateCategoryScrollIndicators, {
+      passive: true,
+    });
+    return () =>
+      window.removeEventListener("resize", updateCategoryScrollIndicators);
+  }, []);
 
   useEffect(() => {
     if (!careModalData) return;
@@ -640,6 +619,7 @@ export function ProductCatalog({
           <div id="catalogo-busca" className="scroll-mt-32 w-full lg:w-[400px] relative">
             <Search className="w-4 h-4 text-[#0A1145]/45 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="catalog-search-input"
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -662,45 +642,81 @@ export function ProductCatalog({
 
         {/* Main Category Tabs & Subcategory Horizontal Touch Strip */}
         <div className="space-y-3">
-          <div
-            className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar -mx-4 pl-4 pr-8 sm:mx-0 sm:pl-0 sm:pr-8 pb-1"
-            role="tablist"
-            aria-label="Categorias principais"
-          >
-            {MAIN_CATEGORIES.map((category) => {
-              const isActive = activeCategory === category;
-              const isBestSellerTab = category === "Mais Pedidos";
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => handleCategorySelect(category)}
-                  className={`min-h-[44px] inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-[#0A1145] text-white shadow-[0_8px_20px_rgba(10,17,69,0.22)]"
-                      : "bg-white text-[#0A1145]/80 border border-[#0A1145]/12 hover:border-[#F25C05]/60 hover:text-[#0A1145]"
-                  }`}
-                >
-                  {isBestSellerTab && (
-                    <Star className="w-3.5 h-3.5 fill-[#F25C05] text-[#F25C05] shrink-0" />
-                  )}
-                  <span>{category}</span>
-                  <span
-                    className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] ${
+          <div className="relative">
+            {canScrollLeft && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 bottom-1 w-8 bg-gradient-to-r from-[#F4F6FA] to-transparent z-10"
+              />
+            )}
+
+            <div
+              ref={categoryListRef}
+              onScroll={updateCategoryScrollIndicators}
+              className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar -mx-4 pl-4 pr-12 sm:mx-0 sm:pl-0 sm:pr-12 pb-1"
+              role="tablist"
+              aria-label="Categorias principais"
+            >
+              {MAIN_CATEGORIES.map((category) => {
+                const isActive = activeCategory === category;
+                const isBestSellerTab = category === "Mais Pedidos";
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleCategorySelect(category)}
+                    className={`min-h-[44px] inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       isActive
-                        ? "bg-[#F25C05] text-white"
-                        : "bg-[#F4F6FA] text-[#0A1145]/70"
+                        ? "bg-[#0A1145] text-white shadow-[0_8px_20px_rgba(10,17,69,0.22)]"
+                        : "bg-white text-[#0A1145]/80 border border-[#0A1145]/12 hover:border-[#F25C05]/60 hover:text-[#0A1145]"
                     }`}
                   >
-                    {categoryCounts[category] ?? 0}
-                  </span>
+                    {isBestSellerTab && (
+                      <Star className="w-3.5 h-3.5 fill-[#F25C05] text-[#F25C05] shrink-0" />
+                    )}
+                    <span>{category}</span>
+                    <span
+                      className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] ${
+                        isActive
+                          ? "bg-[#F25C05] text-white"
+                          : "bg-[#F4F6FA] text-[#0A1145]/70"
+                      }`}
+                    >
+                      {categoryCounts[category] ?? 0}
+                    </span>
+                  </button>
+                );
+              })}
+              <span aria-hidden="true" className="w-6 shrink-0" />
+            </div>
+
+            {canScrollRight && (
+              <div className="pointer-events-none absolute right-0 top-0 bottom-1 w-14 bg-gradient-to-l from-[#F4F6FA] via-[#F4F6FA]/90 to-transparent flex items-center justify-end pr-0.5 z-10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    categoryListRef.current?.scrollBy({
+                      left: 180,
+                      behavior: "smooth",
+                    });
+                  }}
+                  aria-label="Rolar categorias para a direita"
+                  className="pointer-events-auto w-8 h-8 rounded-full bg-white border border-[#0A1145]/15 shadow-sm flex items-center justify-center text-[#0A1145] hover:border-[#F25C05] hover:text-[#F25C05] transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
                 </button>
-              );
-            })}
-            <span aria-hidden="true" className="w-6 shrink-0" />
+              </div>
+            )}
           </div>
+
+          {canScrollRight && (
+            <div className="flex md:hidden items-center justify-end gap-1 text-[11px] font-bold text-[#0A1145]/60">
+              <span>Deslize para ver mais categorias</span>
+              <ChevronRight className="w-3.5 h-3.5 text-[#F25C05]" />
+            </div>
+          )}
 
           {/* Dynamic Subcategory Horizontal Touch Strip */}
           {subcategoriesForActive.length > 2 && (

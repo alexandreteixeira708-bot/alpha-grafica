@@ -10,6 +10,7 @@ import { CartDrawer, FloatingCartButton } from "./components/CartDrawer";
 import { AuthModal } from "./components/AuthModal";
 import { MyOrdersModal } from "./components/MyOrdersModal";
 import { AdminPanel } from "./components/AdminPanel";
+import { QuickAssistantButton } from "./components/QuickAssistantButton";
 import {
   ArtworkChoice,
   CATALOG_PRODUCTS,
@@ -262,6 +263,22 @@ export default function App() {
     }, 40);
   };
 
+  const handleFocusSearch = () => {
+    setActiveView("grafica");
+    window.setTimeout(() => {
+      const searchBox = document.getElementById("catalogo-busca");
+      if (searchBox) {
+        searchBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      const input = document.getElementById(
+        "catalog-search-input"
+      ) as HTMLInputElement | null;
+      if (input) {
+        input.focus({ preventScroll: true });
+      }
+    }, 60);
+  };
+
   const handleNavigateGraficaSection = (sectionId?: string) => {
     setActiveView("grafica");
     window.setTimeout(() => {
@@ -417,6 +434,7 @@ export default function App() {
         cartCount={cartCount}
         cartSubtotal={cartSubtotal}
         onOpenCart={() => setIsCartOpen(true)}
+        onFocusSearch={handleFocusSearch}
         userEmail={userEmail}
         firstName={firstName}
         activeView={activeView}
@@ -470,6 +488,13 @@ export default function App() {
         cartSubtotal={cartSubtotal}
         isCartOpen={isCartOpen}
         onOpenCart={() => setIsCartOpen(true)}
+      />
+
+      <QuickAssistantButton
+        hasFloatingCart={!isCartOpen && cartCount > 0 && cartSubtotal > 0}
+        isHidden={
+          isCartOpen || authModalOpen || myOrdersOpen || adminPanelOpen
+        }
       />
 
       <CartDrawer

@@ -49,6 +49,10 @@ export function ArtworkPolicyBanner() {
             </div>
           </div>
         </div>
+
+        <div className="mt-5 pt-4 border-t border-[#0A1145]/10 text-xs sm:text-sm font-semibold text-[#0A1145]/85">
+          Após a confirmação do pagamento, o campo para anexar seu arquivo PDF/imagem abre automaticamente na tela.
+        </div>
       </div>
     </section>
   );

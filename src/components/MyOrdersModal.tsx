@@ -630,6 +630,11 @@ export function MyOrdersModal({
                     (normalizedStatus === "Pagamento Aprovado" &&
                       computeApprovedOrderStatus(items) ===
                         "Pago • Aguardando Envio de Arquivo/PDF");
+                  const isCreateArtworkOrder =
+                    normalizedStatus === "Pago • Em Criação de Arte" ||
+                    (normalizedStatus === "Pagamento Aprovado" &&
+                      computeApprovedOrderStatus(items) ===
+                        "Pago • Em Criação de Arte");
 
                   return (
                     <article
@@ -714,24 +719,30 @@ export function MyOrdersModal({
                         </div>
                       )}
 
-                      {/* Direct-Print Mandatory File Upload Banner */}
-                      {isAwaitingUpload && (
+                      {/* Mandatory File Upload / Artwork Reference Banner */}
+                      {(isAwaitingUpload || isCreateArtworkOrder) && (
                         <div className="rounded-xl bg-[#F25C05]/[0.07] border border-[#F25C05]/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="text-xs space-y-0.5 min-w-0">
                             <p className="font-extrabold text-[#0A1145] flex items-center gap-1.5">
                               <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
                               <span>
                                 {order.arquivo_nome || meta?.uploadedFileName
-                                  ? `Arquivo anexado: ${order.arquivo_nome || meta?.uploadedFileName}`
-                                  : "Arquivo obrigatório para impressão"}
+                                  ? `Arquivo enviado: ${order.arquivo_nome || meta?.uploadedFileName}`
+                                  : isCreateArtworkOrder
+                                    ? meta?.noReferencesAcknowledged
+                                      ? "Sem referências — equipe entrará em contato"
+                                      : "Enviar fotos/referências para criação da arte"
+                                    : "Envio obrigatório de arquivo para produção"}
                               </span>
                             </p>
                             <p className="text-[11px] text-[#0A1145]/75">
                               {order.arquivo_url
-                                ? "Arquivo salvo na nuvem e pronto para produção."
-                                : meta?.whatsappDispatchedAt
-                                  ? `Arquivo (${formatFileSize(meta.uploadedFileSize ?? 0)}) vinculado e liberado para WhatsApp.`
-                                  : "Anexe seu PDF/imagem no site para liberar o envio direto no WhatsApp."}
+                                ? "Arquivo salvo na nuvem e enviado automaticamente para nossa equipe."
+                                : meta?.uploadedFileSize
+                                  ? `Arquivo (${formatFileSize(meta.uploadedFileSize)}) vinculado ao pedido.`
+                                  : isCreateArtworkOrder
+                                    ? "Você pode anexar imagens/referências ou confirmar que não possui referências."
+                                    : "Seu pedido só entra em produção após o envio do arquivo (PDF, PNG, JPG, ZIP, CDR ou AI)."}
                             </p>
                           </div>
                           <button
@@ -742,8 +753,10 @@ export function MyOrdersModal({
                             <UploadCloud className="w-3.5 h-3.5" />
                             <span>
                               {order.arquivo_nome || meta?.uploadedFileName
-                                ? "Trocar / Reenviar"
-                                : "Enviar Arquivo & WhatsApp"}
+                                ? "Trocar Arquivo"
+                                : isCreateArtworkOrder
+                                  ? "Enviar Referência"
+                                  : "Enviar Arquivo"}
                             </span>
                           </button>
                         </div>
@@ -1053,7 +1066,7 @@ export function MyOrdersModal({
         </div>
       </div>
 
-      {/* Mandatory Upload + WhatsApp Modal */}
+      {/* Mandatory Upload + Telegram Notification Modal */}
       {uploadModalOrder && (
         <OrderFileUploadModal
           open={Boolean(uploadModalOrder)}
@@ -1062,6 +1075,16 @@ export function MyOrdersModal({
           itemsSummary={summarizeOrderItems(
             Array.isArray(uploadModalOrder.itens) ? uploadModalOrder.itens : []
           )}
+          isCreateArtwork={
+            normalizeOrderStatus(uploadModalOrder.status_pagamento) ===
+              "Pago • Em Criação de Arte" ||
+            computeApprovedOrderStatus(
+              Array.isArray(uploadModalOrder.itens)
+                ? uploadModalOrder.itens
+                : []
+            ) === "Pago • Em Criação de Arte"
+          }
+          orderData={uploadModalOrder}
           initialFileUrl={uploadModalOrder.arquivo_url}
           initialFileName={uploadModalOrder.arquivo_nome}
           onClose={() => {

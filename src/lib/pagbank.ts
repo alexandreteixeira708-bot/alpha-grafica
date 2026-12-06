@@ -48,6 +48,7 @@ export interface OrderLocalMeta {
   uploadedFileSize?: number;
   uploadedAt?: string;
   whatsappDispatchedAt?: string;
+  noReferencesAcknowledged?: boolean;
 }
 
 export interface OrderUploadedFileRecord {
@@ -76,6 +77,7 @@ export const ALLOWED_UPLOAD_EXTENSIONS = [
   ".jpeg",
   ".zip",
   ".cdr",
+  ".ai",
 ];
 
 // -----------------------------------------------------------------------------

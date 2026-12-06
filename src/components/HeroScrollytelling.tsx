@@ -38,7 +38,7 @@ const SCENES = [
   {
     id: "entrega",
     badge: "04 · Entrega Ágil",
-    title: "Pedido Montado na Hora no WhatsApp",
+    title: "Acompanhamento Online em Tempo Real",
     image: "/src/assets/images/hero_coffee_pour_1796416805633.jpg",
     alt: "Xícara personalizada finalizada com café quente pronta para entrega",
     icon: Truck,
@@ -150,7 +150,7 @@ export function HeroScrollytelling({
             </h1>
 
             <p className="text-sm sm:text-base text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
-              Faça seu orçamento online, personalize seus itens e finalize o pedido direto pelo WhatsApp.
+              Monte seu pedido online, pague com Pix ou Cartão e acompanhe em tempo real.
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-0.5">
@@ -165,20 +165,20 @@ export function HeroScrollytelling({
 
               <a
                 href={buildWhatsAppUrl(
-                  "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida sobre um pedido."
+                  "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida ou solicitar um orçamento especial."
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
               >
                 <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
-                <span>Falar no WhatsApp</span>
+                <span>Dúvidas no WhatsApp</span>
               </a>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
               <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3 py-1.5 shadow-sm">
-                ⭐ Atendimento direto e produção rápida • Orçamento na hora
+                ⭐ Pedido online automático • Pagamento via Pix ou Cartão
               </span>
               <a
                 href="https://instagram.com/grafica.alphaa"
@@ -295,7 +295,7 @@ export function HeroScrollytelling({
             </h1>
 
             <p className="text-sm sm:text-base text-white/95 leading-relaxed max-w-2xl font-medium drop-shadow-[0_1px_8px_rgba(10,17,69,0.55)]">
-              Faça seu orçamento online, personalize seus itens e finalize o pedido direto pelo WhatsApp.
+              Monte seu pedido online, pague com Pix ou Cartão e acompanhe em tempo real.
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-0.5">
@@ -310,20 +310,20 @@ export function HeroScrollytelling({
 
               <a
                 href={buildWhatsAppUrl(
-                  "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida sobre um pedido."
+                  "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida ou solicitar um orçamento especial."
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="min-h-[46px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A1145] hover:bg-[#131F6B] border border-white/35 hover:border-[#F25C05] px-6 py-3 text-sm sm:text-base font-bold text-white transition-all whitespace-nowrap shadow-[0_10px_24px_rgba(7,12,50,0.38)]"
               >
                 <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
-                <span>Falar no WhatsApp</span>
+                <span>Dúvidas no WhatsApp</span>
               </a>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-0.5 text-xs sm:text-[13px] font-semibold text-white">
               <span className="inline-flex items-center rounded-lg bg-[#0A1145] border border-white/25 px-3.5 py-1.5 shadow-sm">
-                ⭐ Atendimento direto e produção rápida • Orçamento na hora
+                ⭐ Pedido online automático • Pagamento via Pix ou Cartão
               </span>
               <a
                 href="https://instagram.com/grafica.alphaa"

@@ -1,6 +1,7 @@
 import {
   OrderPaymentStatus,
   PedidoItemRecord,
+  PedidoRecord,
   computeApprovedOrderStatus,
   normalizeOrderStatus,
   supabase,
@@ -622,4 +623,85 @@ export async function uploadArquivoClienteStorage(
     arquivoUrl: publicUrl,
     arquivoNome: file.name,
   };
+}
+
+/**
+ * Chama a Edge Function `notificar-whatsapp-dono` com `tipo: 'ARQUIVO_ENVIADO'`
+ * para entregar o arquivo real e os dados do pedido no Telegram do administrador.
+ */
+export async function notificarArquivoEnviadoDono(
+  orderId: string,
+  linkArquivo: string,
+  fallbackPedido?: Partial<PedidoRecord>
+): Promise<void> {
+  if (!orderId || !isSafeHttpsUrl(linkArquivo)) return;
+
+  let resolvedPedido: Partial<PedidoRecord> = {
+    id: orderId,
+    ...(fallbackPedido ?? {}),
+    arquivo_url: linkArquivo,
+  };
+
+  try {
+    const { data: freshOrder } = await supabase
+      .from("pedidos")
+      .select("*")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (freshOrder && typeof freshOrder === "object") {
+      resolvedPedido = {
+        ...(freshOrder as PedidoRecord),
+        arquivo_url: linkArquivo,
+      };
+    }
+  } catch {
+    // Use fallbackPedido when read fails
+  }
+
+  try {
+    await supabase.functions.invoke("notificar-whatsapp-dono", {
+      body: {
+        tipo: "ARQUIVO_ENVIADO",
+        pedido: resolvedPedido,
+        link_arquivo: linkArquivo,
+      },
+    });
+  } catch (err) {
+    console.error("Erro ao notificar envio de arquivo no Telegram:", err);
+  }
+}
+
+/**
+ * Marca que o cliente optou por "Não tenho referências, aguardar contato"
+ * em pedidos com criação de arte do zero.
+ */
+export async function markOrderNoReferences(orderId: string): Promise<void> {
+  if (!orderId) return;
+  saveOrderLocalMeta(orderId, {
+    noReferencesAcknowledged: true,
+  });
+
+  try {
+    const { data: existing } = await supabase
+      .from("pedidos")
+      .select("observacoes")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    const currentObs =
+      existing && typeof existing.observacoes === "string"
+        ? existing.observacoes
+        : "";
+    const tag = "Arte do zero: cliente sem referências (aguardar contato)";
+    if (!currentObs.includes(tag)) {
+      const nextObs = currentObs ? `${currentObs} | ${tag}` : tag;
+      await supabase
+        .from("pedidos")
+        .update({ observacoes: nextObs })
+        .eq("id", orderId);
+    }
+  } catch {
+    // Non-blocking best-effort sync
+  }
 }

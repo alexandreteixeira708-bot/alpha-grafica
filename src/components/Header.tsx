@@ -15,6 +15,7 @@ import {
   Sparkles,
   MessageCircle,
   CreditCard,
+  Search,
 } from "lucide-react";
 import { AlphaLogo } from "./AlphaLogo";
 import { formatBRL } from "../data/catalog";
@@ -24,6 +25,7 @@ interface HeaderProps {
   cartCount: number;
   cartSubtotal: number;
   onOpenCart: () => void;
+  onFocusSearch: () => void;
   userEmail: string | null;
   firstName: string | null;
   activeView: "grafica" | "ti";
@@ -40,6 +42,7 @@ export function Header({
   cartCount,
   cartSubtotal,
   onOpenCart,
+  onFocusSearch,
   userEmail,
   firstName,
   activeView,
@@ -140,8 +143,21 @@ export function Header({
           </button>
         </nav>
 
-        {/* Zone 3: Auth & Primary Cart Action */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Zone 3: Search (mobile <768px), Auth & Primary Cart Action */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Mobile Search Shortcut (< 768px) */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onFocusSearch();
+            }}
+            aria-label="Buscar produtos no catálogo"
+            className="md:hidden inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+          >
+            <Search className="w-4 h-4 text-[#F25C05] shrink-0" />
+            <span className="hidden sm:inline">Buscar</span>
+          </button>
           {/* Desktop Account Control */}
           <div className="hidden md:block relative" ref={dropdownRef}>
             {!isLoggedIn ? (
