@@ -10,6 +10,7 @@ import {
   Loader2,
   ExternalLink,
   Sparkles,
+  Plus,
 } from "lucide-react";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
@@ -26,10 +27,11 @@ import {
   formatWhatsAppDirectLink,
 } from "../lib/supabase";
 import {
+  UploadedOrderFileEntry,
   enviarBriefingArtePedido,
-  isSafeHttpsUrl,
   notificarArquivoEnviadoDono,
-  uploadArquivoClienteStorage,
+  parseOrderFileEntries,
+  uploadMultiplosArquivosClienteStorage,
 } from "../services/pagbankService";
 
 export interface OrderFileUploadPanelProps {
@@ -64,7 +66,10 @@ export function OrderFileUploadPanel({
 }: OrderFileUploadPanelProps) {
   const briefingInputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [savedEntries, setSavedEntries] = useState<UploadedOrderFileEntry[]>(
+    []
+  );
   const [savedFileName, setSavedFileName] = useState<string>("");
   const [savedFileSize, setSavedFileSize] = useState<number>(0);
   const [savedFileUrl, setSavedFileUrl] = useState<string>("");
@@ -81,78 +86,136 @@ export function OrderFileUploadPanel({
   useEffect(() => {
     if (!orderId) return;
     const existing = getOrderLocalMeta(orderId);
-    const hasExistingUrl = isSafeHttpsUrl(initialFileUrl);
-    setSelectedFile(null);
+    const parsedEntries = parseOrderFileEntries(
+      initialFileUrl,
+      initialFileName || existing?.uploadedFileName
+    );
+    setSelectedFiles([]);
+    setSavedEntries(parsedEntries);
     setSavedFileName(initialFileName || existing?.uploadedFileName || "");
     setSavedFileSize(existing?.uploadedFileSize ?? 0);
-    setSavedFileUrl(hasExistingUrl ? (initialFileUrl as string) : "");
-    setSentSuccess(Boolean(hasExistingUrl));
+    setSavedFileUrl(
+      parsedEntries.length > 0
+        ? parsedEntries.map((e) => e.arquivoUrl).join("\n")
+        : ""
+    );
+    setSentSuccess(parsedEntries.length > 0);
     setBriefingText(existing?.briefingSubmittedText ?? "");
     setBriefingSubmittedText(existing?.briefingSubmittedText ?? "");
     setBriefingSuccess(Boolean(existing?.briefingSubmittedText));
     setErrorMsg(null);
   }, [orderId, initialFileName, initialFileUrl]);
 
-  const activeFileName = selectedFile?.name || savedFileName;
-  const activeFileSize = selectedFile?.size || savedFileSize;
-  const hasFileInCloud = Boolean(
-    savedFileName && isSafeHttpsUrl(savedFileUrl) && !selectedFile
-  );
+  const activeFileName =
+    selectedFiles.length > 0
+      ? selectedFiles.map((f) => f.name).join(", ")
+      : savedFileName;
+  const activeFileSize =
+    selectedFiles.length > 0
+      ? selectedFiles.reduce((acc, f) => acc + f.size, 0)
+      : savedFileSize;
+  const hasFilesInCloud =
+    savedEntries.length > 0 && selectedFiles.length === 0;
 
   const whatsappMessage = isCreateArtwork
     ? `Olá, Alpha Gráfica! Sobre meu pedido #${orderCode} (${itemsSummary}), seguem as referências e detalhes para a criação da arte.`
     : buildDirectPrintUploadWhatsAppMessage({
         orderCode,
         itemsSummary,
-        fileName: activeFileName || "arte do pedido",
-        fileUrl: hasFileInCloud ? savedFileUrl : undefined,
+        fileName: activeFileName || "arquivos do pedido",
+        fileUrl: hasFilesInCloud ? savedFileUrl : undefined,
       });
 
   const whatsappUrl = formatWhatsAppDirectLink(WHATSAPP_LOJA, whatsappMessage);
 
-  const handlePickedFile = (file: File | undefined | null) => {
-    if (!file) return;
+  const handlePickedFiles = (fileList: FileList | File[] | null | undefined) => {
+    if (!fileList || fileList.length === 0) return;
     setErrorMsg(null);
     setSentSuccess(false);
 
-    if (!isAllowedUploadFile(file.name)) {
-      setErrorMsg(
-        `Formato não aceito. Envie ${ALLOWED_UPLOAD_EXTENSIONS.join(", ")}.`
-      );
-      return;
+    const incoming = Array.from(fileList);
+    const validToAdd: File[] = [];
+    const errors: string[] = [];
+
+    for (const file of incoming) {
+      if (!isAllowedUploadFile(file.name)) {
+        errors.push(
+          `"${file.name}": formato não aceito (use ${ALLOWED_UPLOAD_EXTENSIONS.join(", ")}).`
+        );
+        continue;
+      }
+
+      if (file.size > MAX_ORDER_FILE_SIZE_BYTES) {
+        errors.push(`"${file.name}": limite máximo de 50 MB por arquivo.`);
+        continue;
+      }
+
+      validToAdd.push(file);
     }
 
-    if (file.size > MAX_ORDER_FILE_SIZE_BYTES) {
-      setErrorMsg("Arquivo muito grande. O limite máximo é de 50 MB.");
-      return;
+    if (validToAdd.length > 0) {
+      setSelectedFiles((prev) => {
+        const next = [...prev];
+        for (const file of validToAdd) {
+          const alreadyExists = next.some(
+            (existing) =>
+              existing.name === file.name &&
+              existing.size === file.size &&
+              existing.lastModified === file.lastModified
+          );
+          if (!alreadyExists) {
+            next.push(file);
+          }
+        }
+        return next;
+      });
     }
 
-    setSelectedFile(file);
+    if (errors.length > 0) {
+      setErrorMsg(errors[0]);
+    }
+  };
+
+  const handleRemoveSelectedFile = (indexToRemove: number) => {
+    setSelectedFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    setErrorMsg(null);
   };
 
   const handleSendToTeam = async () => {
-    if (!selectedFile || uploading) return;
+    if (selectedFiles.length === 0 || uploading) return;
     setUploading(true);
     setErrorMsg(null);
 
     try {
-      const uploaded = await uploadArquivoClienteStorage(orderId, selectedFile, {
-        advanceToProduction: true,
-      });
+      const totalSelectedSize = selectedFiles.reduce(
+        (acc, f) => acc + f.size,
+        0
+      );
+      const uploaded = await uploadMultiplosArquivosClienteStorage(
+        orderId,
+        selectedFiles,
+        { advanceToProduction: true }
+      );
       const resolvedNextStatus: OrderPaymentStatus =
         uploaded.nextStatus ?? "Em Produção";
 
+      setSavedEntries(uploaded.arquivos);
       setSavedFileName(uploaded.arquivoNome);
-      setSavedFileSize(selectedFile.size);
+      setSavedFileSize(totalSelectedSize);
       setSavedFileUrl(uploaded.arquivoUrl);
-      setSelectedFile(null);
+      setSelectedFiles([]);
       setSentSuccess(true);
 
-      await notificarArquivoEnviadoDono(orderId, uploaded.arquivoUrl, {
-        ...(orderData ?? {}),
-        arquivo_nome: uploaded.arquivoNome,
-        status_pagamento: resolvedNextStatus,
-      });
+      await notificarArquivoEnviadoDono(
+        orderId,
+        uploaded.arquivoUrl,
+        {
+          ...(orderData ?? {}),
+          arquivo_nome: uploaded.arquivoNome,
+          status_pagamento: resolvedNextStatus,
+        },
+        uploaded.arquivos
+      );
 
       onFileDispatched?.(
         orderId,
@@ -164,7 +227,7 @@ export function OrderFileUploadPanel({
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Não foi possível enviar o arquivo para nossa equipe."
+          : "Não foi possível enviar os arquivos para nossa equipe."
       );
     } finally {
       setUploading(false);
@@ -185,35 +248,38 @@ export function OrderFileUploadPanel({
     setErrorMsg(null);
 
     try {
-      let optionalLink: string | null = isSafeHttpsUrl(savedFileUrl)
-        ? savedFileUrl
-        : null;
-      let uploadedFileName = savedFileName;
+      let optionalLinks: string | null = savedEntries.length > 0 ? savedFileUrl : null;
+      let uploadedFileNames = savedFileName;
 
-      if (selectedFile) {
-        const uploaded = await uploadArquivoClienteStorage(
+      if (selectedFiles.length > 0) {
+        const totalSelectedSize = selectedFiles.reduce(
+          (acc, f) => acc + f.size,
+          0
+        );
+        const uploaded = await uploadMultiplosArquivosClienteStorage(
           orderId,
-          selectedFile,
+          selectedFiles,
           { advanceToProduction: false }
         );
-        optionalLink = uploaded.arquivoUrl;
-        uploadedFileName = uploaded.arquivoNome;
+        optionalLinks = uploaded.arquivoUrl;
+        uploadedFileNames = uploaded.arquivoNome;
+        setSavedEntries(uploaded.arquivos);
         setSavedFileName(uploaded.arquivoNome);
-        setSavedFileSize(selectedFile.size);
+        setSavedFileSize(totalSelectedSize);
         setSavedFileUrl(uploaded.arquivoUrl);
-        setSelectedFile(null);
+        setSelectedFiles([]);
       }
 
       await enviarBriefingArtePedido(orderId, cleanText, {
-        linkArquivo: optionalLink,
+        linkArquivo: optionalLinks,
         fallbackPedido: orderData,
       });
 
       setBriefingSubmittedText(cleanText);
       setBriefingSuccess(true);
 
-      if (uploadedFileName && optionalLink) {
-        onFileDispatched?.(orderId, uploadedFileName, optionalLink);
+      if (uploadedFileNames && optionalLinks) {
+        onFileDispatched?.(orderId, uploadedFileNames, optionalLinks);
       }
     } catch (err: unknown) {
       setErrorMsg(
@@ -231,9 +297,10 @@ export function OrderFileUploadPanel({
       <input
         ref={fileInputRef}
         type="file"
+        multiple
         accept=".pdf,.png,.jpg,.jpeg,.zip,.cdr,.ai"
         onChange={(e) => {
-          handlePickedFile(e.target.files?.[0]);
+          handlePickedFiles(e.target.files);
           e.target.value = "";
         }}
         className="hidden"
@@ -258,12 +325,12 @@ export function OrderFileUploadPanel({
             <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#F25C05]">
               {isCreateArtwork
                 ? "Passo Obrigatório · Criação de Arte"
-                : "Passo Obrigatório · Envio de Arquivo"}
+                : "Passo Obrigatório · Envio de Arquivos"}
             </span>
             <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
               {isCreateArtwork
                 ? "Descreva os detalhes da sua arte"
-                : "Envie seu PDF ou imagem para impressão"}
+                : "Envie seus PDFs ou imagens para impressão"}
             </h4>
           </div>
         </div>
@@ -277,7 +344,7 @@ export function OrderFileUploadPanel({
         {isCreateArtwork ? (
           <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
             <li>
-              Escreva abaixo como deseja a arte (e anexe foto ou logo se tiver).
+              Escreva abaixo como deseja a arte (e anexe uma ou mais fotos/logos se tiver).
             </li>
             <li>
               Ou envie suas referências direto no <strong>WhatsApp</strong> já vinculado ao pedido.
@@ -286,7 +353,7 @@ export function OrderFileUploadPanel({
         ) : (
           <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
             <li>
-              Anexe abaixo o arquivo final (<strong>.PDF, .PNG, .JPG, .ZIP, .CDR ou .AI</strong>) e clique em <strong>Enviar Arquivo para Produção</strong>.
+              Anexe abaixo um ou mais arquivos finais (<strong>.PDF, .PNG, .JPG, .ZIP, .CDR ou .AI</strong>) e clique em <strong>Enviar Arquivos para Produção</strong>.
             </li>
             <li>
               Se preferir, envie direto no <strong>WhatsApp da Alpha Gráfica</strong> já com o número do pedido.
@@ -309,20 +376,28 @@ export function OrderFileUploadPanel({
               {briefingSubmittedText}
             </p>
 
-            {hasFileInCloud && (
-              <div className="rounded-xl bg-white border border-emerald-200 p-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#0A1145] truncate">
-                  Referência: {savedFileName}
-                </span>
-                <a
-                  href={savedFileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
-                >
-                  <span>Abrir</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+            {hasFilesInCloud && (
+              <div className="space-y-1.5">
+                {savedEntries.map((entry, idx) => (
+                  <div
+                    key={`${entry.arquivoUrl}-${idx}`}
+                    className="rounded-xl bg-white border border-emerald-200 p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-xs font-bold text-[#0A1145] truncate">
+                      Referência {savedEntries.length > 1 ? idx + 1 : ""}:{" "}
+                      {entry.arquivoNome}
+                    </span>
+                    <a
+                      href={entry.arquivoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
+                    >
+                      <span>Abrir</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -369,10 +444,10 @@ export function OrderFileUploadPanel({
 
             <div className="space-y-1.5">
               <p className="text-[11px] font-bold text-[#0A1145]">
-                Anexar foto, logotipo ou referência (opcional)
+                Anexar fotos, logotipos ou referências (opcional, múltiplos arquivos)
               </p>
 
-              {!selectedFile ? (
+              {selectedFiles.length === 0 ? (
                 <button
                   type="button"
                   disabled={uploading}
@@ -380,29 +455,48 @@ export function OrderFileUploadPanel({
                   className="w-full min-h-[44px] rounded-xl border border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-[#F4F6FA] hover:bg-[#F25C05]/[0.05] px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-[#0A1145] transition-colors cursor-pointer"
                 >
                   <UploadCloud className="w-4 h-4 text-[#F25C05] shrink-0" />
-                  <span>Selecionar imagem ou arquivo (opcional)</span>
+                  <span>Selecionar imagens ou arquivos (opcional)</span>
                 </button>
               ) : (
-                <div className="rounded-xl border border-[#0A1145]/15 bg-[#F4F6FA] px-3 py-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#0A1145] truncate">
-                        {selectedFile.name}
-                      </p>
-                      <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
-                        {formatFileSize(selectedFile.size)}
-                      </p>
-                    </div>
-                  </div>
+                <div className="space-y-2">
+                  <ul className="space-y-1.5">
+                    {selectedFiles.map((file, idx) => (
+                      <li
+                        key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
+                        className="rounded-xl border border-[#0A1145]/15 bg-[#F4F6FA] px-3 py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#0A1145] truncate">
+                              {file.name}
+                            </p>
+                            <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
+                              {formatFileSize(file.size)}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => handleRemoveSelectedFile(idx)}
+                          aria-label={`Remover ${file.name}`}
+                          className="p-1.5 rounded-lg text-[#0A1145]/50 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+
                   <button
                     type="button"
                     disabled={uploading}
-                    onClick={() => setSelectedFile(null)}
-                    aria-label="Remover arquivo opcional"
-                    className="p-1.5 rounded-lg text-[#0A1145]/50 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full min-h-[38px] rounded-xl border border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-white px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#0A1145] hover:text-[#F25C05] transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Adicionar mais arquivos</span>
                   </button>
                 </div>
               )}
@@ -430,39 +524,48 @@ export function OrderFileUploadPanel({
             )}
           </div>
         )
-      ) : sentSuccess && hasFileInCloud ? (
+      ) : sentSuccess && hasFilesInCloud ? (
         <div className="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-3.5 space-y-2.5">
           <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
-              Arquivo recebido! Seu pedido entrou automaticamente{" "}
-              <strong>Em Produção</strong>.
+              {savedEntries.length === 1
+                ? "Arquivo recebido!"
+                : `${savedEntries.length} arquivos recebidos!`}{" "}
+              Seu pedido entrou automaticamente <strong>Em Produção</strong>.
             </span>
           </div>
 
-          <div className="rounded-xl bg-white border border-emerald-200 p-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-[#0A1145] truncate">
-                  {savedFileName}
-                </p>
-                {activeFileSize > 0 && (
-                  <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
-                    {formatFileSize(activeFileSize)}
-                  </p>
-                )}
+          <div className="space-y-1.5">
+            {savedEntries.map((entry, idx) => (
+              <div
+                key={`${entry.arquivoUrl}-${idx}`}
+                className="rounded-xl bg-white border border-emerald-200 p-2.5 flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#0A1145] truncate">
+                      {entry.arquivoNome}
+                    </p>
+                    {savedEntries.length === 1 && activeFileSize > 0 && (
+                      <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
+                        {formatFileSize(activeFileSize)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <a
+                  href={entry.arquivoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
+                >
+                  <span>Abrir</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
               </div>
-            </div>
-            <a
-              href={savedFileUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
-            >
-              <span>Abrir</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+            ))}
           </div>
 
           <button
@@ -470,16 +573,25 @@ export function OrderFileUploadPanel({
             onClick={() => fileInputRef.current?.click()}
             className="text-xs font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
           >
-            Trocar / enviar outro arquivo
+            Trocar / enviar outros arquivos
           </button>
         </div>
       ) : (
         <div className="space-y-2.5">
-          <label className="block text-xs font-bold text-[#0A1145]">
-            Anexar arquivo do pedido <span className="text-[#F25C05]">*</span>
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label className="block text-xs font-bold text-[#0A1145]">
+              Anexar arquivos do pedido <span className="text-[#F25C05]">*</span>
+            </label>
+            {selectedFiles.length > 0 && (
+              <span className="text-[11px] font-bold text-[#F25C05] tabular-nums">
+                {selectedFiles.length}{" "}
+                {selectedFiles.length === 1 ? "arquivo" : "arquivos"} ·{" "}
+                {formatFileSize(activeFileSize)}
+              </span>
+            )}
+          </div>
 
-          {!selectedFile ? (
+          {selectedFiles.length === 0 ? (
             <button
               type="button"
               disabled={uploading}
@@ -492,7 +604,7 @@ export function OrderFileUploadPanel({
               onDrop={(e) => {
                 e.preventDefault();
                 setIsDragging(false);
-                handlePickedFile(e.dataTransfer.files?.[0]);
+                handlePickedFiles(e.dataTransfer.files);
               }}
               className={`w-full rounded-2xl border-2 border-dashed px-4 py-5 flex flex-col items-center justify-center text-center transition-colors ${
                 isDragging
@@ -504,38 +616,55 @@ export function OrderFileUploadPanel({
                 <UploadCloud className="w-5 h-5" />
               </div>
               <p className="text-xs sm:text-sm font-extrabold text-[#0A1145]">
-                Clique ou arraste o arquivo aqui
+                Clique ou arraste um ou mais arquivos aqui
               </p>
               <p className="text-[11px] text-[#0A1145]/65 mt-0.5">
-                .PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI (até 50 MB)
+                .PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI (até 50 MB cada)
               </p>
             </button>
           ) : (
             <div className="space-y-2.5">
-              <div className="rounded-xl border border-[#0A1145]/20 bg-[#F4F6FA] p-3 flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-[#0A1145] text-[#F25C05] flex items-center justify-center shrink-0">
-                    <FileText className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#0A1145] truncate">
-                      {selectedFile.name}
-                    </p>
-                    <p className="text-[11px] text-[#0A1145]/65 tabular-nums">
-                      {formatFileSize(selectedFile.size)} · Pronto para enviar
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => setSelectedFile(null)}
-                  aria-label="Remover arquivo selecionado"
-                  className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <ul className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                {selectedFiles.map((file, idx) => (
+                  <li
+                    key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
+                    className="rounded-xl border border-[#0A1145]/20 bg-[#F4F6FA] p-2.5 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#0A1145] text-[#F25C05] flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[#0A1145] truncate">
+                          {file.name}
+                        </p>
+                        <p className="text-[11px] text-[#0A1145]/65 tabular-nums">
+                          {formatFileSize(file.size)} · Pronto para enviar
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => handleRemoveSelectedFile(idx)}
+                      aria-label={`Remover ${file.name}`}
+                      className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full min-h-[40px] rounded-xl border border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-white hover:bg-[#F25C05]/[0.04] px-3 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#0A1145] hover:text-[#F25C05] transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Adicionar mais arquivos à lista</span>
+              </button>
 
               {variant === "inline" && (
                 <button
@@ -547,12 +676,17 @@ export function OrderFileUploadPanel({
                   {uploading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                      <span>Enviando para nossa equipe...</span>
+                      <span>
+                        Enviando {selectedFiles.length}{" "}
+                        {selectedFiles.length === 1 ? "arquivo" : "arquivos"}...
+                      </span>
                     </>
                   ) : (
                     <>
                       <UploadCloud className="w-4 h-4 shrink-0" />
-                      <span>Enviar Arquivo para Produção</span>
+                      <span>
+                        Enviar Arquivos para Produção ({selectedFiles.length})
+                      </span>
                     </>
                   )}
                 </button>
@@ -581,7 +715,7 @@ export function OrderFileUploadPanel({
             <span>
               {isCreateArtwork
                 ? `Enviar referências no WhatsApp (#${orderCode})`
-                : `Enviar arquivo direto no WhatsApp (#${orderCode})`}
+                : `Enviar arquivos direto no WhatsApp (#${orderCode})`}
             </span>
           </a>
           <p className="text-[10px] text-[#0A1145]/55 truncate">
@@ -628,7 +762,7 @@ export function OrderFileUploadPanel({
               </>
             )}
           </button>
-        ) : !isCreateArtwork && selectedFile ? (
+        ) : !isCreateArtwork && selectedFiles.length > 0 ? (
           <button
             type="button"
             disabled={uploading}
@@ -638,12 +772,17 @@ export function OrderFileUploadPanel({
             {uploading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Enviando para nossa equipe...</span>
+                <span>
+                  Enviando {selectedFiles.length}{" "}
+                  {selectedFiles.length === 1 ? "arquivo" : "arquivos"}...
+                </span>
               </>
             ) : (
               <>
                 <UploadCloud className="w-4 h-4 shrink-0" />
-                <span>Enviar Arquivo para Produção</span>
+                <span>
+                  Enviar Arquivos para Produção ({selectedFiles.length})
+                </span>
               </>
             )}
           </button>
@@ -725,7 +864,7 @@ export function OrderFileUploadModal({
             >
               {isCreateArtwork
                 ? "Especificações da Criação de Arte"
-                : "Envie seu Arquivo para Impressão"}
+                : "Envie seus Arquivos para Impressão"}
             </h3>
           </div>
           <button

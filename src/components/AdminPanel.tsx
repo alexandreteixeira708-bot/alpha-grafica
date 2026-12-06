@@ -40,7 +40,7 @@ import {
   getPagBankConfig,
   savePagBankConfig,
 } from "../lib/pagbank";
-import { isSafeHttpsUrl } from "../services/pagbankService";
+import { parseOrderFileEntries } from "../services/pagbankService";
 import { LogoVertical } from "./LogoVertical";
 import {
   OrderStatusProgress,
@@ -641,9 +641,11 @@ export function AdminPanel({
                   );
                   const storedFile = orderFilesMap[pedido.id];
                   const localMeta = orderMetaMap[pedido.id];
-                  const cloudFileUrl = isSafeHttpsUrl(pedido.arquivo_url)
-                    ? (pedido.arquivo_url as string)
-                    : null;
+                  const cloudFileEntries = parseOrderFileEntries(
+                    pedido.arquivo_url,
+                    pedido.arquivo_nome
+                  );
+                  const cloudFileUrl = cloudFileEntries[0]?.arquivoUrl ?? null;
                   const displayFileName =
                     pedido.arquivo_nome ||
                     storedFile?.fileName ||
@@ -818,17 +820,24 @@ export function AdminPanel({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
-                              {cloudFileUrl ? (
-                                <a
-                                  href={cloudFileUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  download={displayFileName || undefined}
-                                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors"
-                                >
-                                  <FileDown className="w-4 h-4 text-[#F25C05]" />
-                                  <span>Baixar Arquivo do Cliente</span>
-                                </a>
+                              {cloudFileEntries.length > 0 ? (
+                                cloudFileEntries.map((entry, idx) => (
+                                  <a
+                                    key={`${entry.arquivoUrl}-${idx}`}
+                                    href={entry.arquivoUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={entry.arquivoNome || undefined}
+                                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors"
+                                  >
+                                    <FileDown className="w-4 h-4 text-[#F25C05]" />
+                                    <span>
+                                      {cloudFileEntries.length === 1
+                                        ? "Baixar Arquivo do Cliente"
+                                        : `Baixar: ${entry.arquivoNome}`}
+                                    </span>
+                                  </a>
+                                ))
                               ) : storedFile ? (
                                 <button
                                   type="button"

@@ -140,12 +140,18 @@ export async function notificarPedidoDinheiroTelegram(
   return sendTelegramMessage(lines.join("\n"));
 }
 
+export interface TelegramUploadedFileItem {
+  arquivoNome: string;
+  arquivoUrl: string;
+}
+
 export interface FileInProductionTelegramPayload {
   orderCode: string;
   clienteNome: string;
   itens: PedidoItemRecord[];
   arquivoNome: string;
   arquivoUrl: string;
+  arquivos?: TelegramUploadedFileItem[];
 }
 
 export async function notificarArquivoEmProducaoTelegram(
@@ -156,10 +162,21 @@ export async function notificarArquivoEmProducaoTelegram(
       ? window.location.origin
       : "";
 
+  const filesList: TelegramUploadedFileItem[] =
+    Array.isArray(payload.arquivos) && payload.arquivos.length > 0
+      ? payload.arquivos
+      : [
+          {
+            arquivoNome: payload.arquivoNome,
+            arquivoUrl: payload.arquivoUrl,
+          },
+        ];
+
   const lines: string[] = [
     `🖨️ <b>ARQUIVO RECEBIDO — Pedido #${escapeTelegramHtml(payload.orderCode)} entrou EM PRODUÇÃO!</b>`,
     "",
     `👤 <b>Cliente:</b> ${escapeTelegramHtml(payload.clienteNome || "Cliente")}`,
+    `📎 <b>Arquivos recebidos:</b> ${filesList.length}`,
     "",
     "🛒 <b>Itens do Pedido:</b>",
   ];
@@ -174,11 +191,12 @@ export async function notificarArquivoEmProducaoTelegram(
     lines.push("• Itens gráficos do pedido");
   }
 
-  lines.push(
-    "",
-    `📄 <b>Arquivo:</b> ${escapeTelegramHtml(payload.arquivoNome)}`,
-    `🔗 <b>Baixar e imprimir agora:</b> ${escapeTelegramHtml(payload.arquivoUrl)}`
-  );
+  lines.push("", "📂 <b>Links diretos para baixar e imprimir:</b>");
+  filesList.forEach((f, idx) => {
+    lines.push(
+      `${idx + 1}. <b>${escapeTelegramHtml(f.arquivoNome)}</b>\n   🔗 ${escapeTelegramHtml(f.arquivoUrl)}`
+    );
+  });
 
   if (siteOrigin) {
     lines.push(

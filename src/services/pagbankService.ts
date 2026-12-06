@@ -108,6 +108,33 @@ export function isSafeHttpsUrl(rawUrl?: string | null): boolean {
   }
 }
 
+export interface UploadedOrderFileEntry {
+  arquivoNome: string;
+  arquivoUrl: string;
+}
+
+export function parseOrderFileEntries(
+  rawUrls?: string | null,
+  rawNames?: string | null
+): UploadedOrderFileEntry[] {
+  if (!rawUrls || typeof rawUrls !== "string") return [];
+  const urls = rawUrls
+    .split(/[\r\n,]+/)
+    .map((u) => u.trim())
+    .filter((u) => isSafeHttpsUrl(u));
+  if (urls.length === 0) return [];
+
+  const names = (rawNames ?? "")
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+
+  return urls.map((url, idx) => ({
+    arquivoUrl: url,
+    arquivoNome: names[idx] || `Arquivo ${idx + 1}`,
+  }));
+}
+
 export function isDirectPrintOrder(
   itens: Array<
     Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte"> &
@@ -570,6 +597,7 @@ export async function verificarStatusPagamentoPagBank(
 export interface UploadOrderFileResult {
   arquivoUrl: string;
   arquivoNome: string;
+  arquivos: UploadedOrderFileEntry[];
   nextStatus?: OrderPaymentStatus;
 }
 
@@ -583,56 +611,74 @@ function sanitizeStorageFileName(fileName: string): string {
 }
 
 /**
- * Faz o upload real do arquivo do cliente para o bucket `arquivos-clientes`
+ * Faz o upload em lote de um ou vários arquivos para o bucket `arquivos-clientes`
  * do Supabase Storage e atualiza a linha do pedido com `arquivo_url`, `arquivo_nome`
  * e status para "Em Produção" (`em_producao`) quando aplicável.
  */
-export async function uploadArquivoClienteStorage(
+export async function uploadMultiplosArquivosClienteStorage(
   orderId: string,
-  file: File,
+  files: File[],
   options?: { advanceToProduction?: boolean }
 ): Promise<UploadOrderFileResult> {
   const cleanOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, "");
   if (!cleanOrderId) {
     throw new Error("Código do pedido inválido para upload.");
   }
+  if (!files || files.length === 0) {
+    throw new Error("Selecione pelo menos um arquivo para enviar.");
+  }
 
-  const safeFileName = sanitizeStorageFileName(file.name);
-  const storagePath = `${cleanOrderId}/${Date.now()}_${safeFileName}`;
+  const uploadedEntries: UploadedOrderFileEntry[] = [];
+  let totalBytes = 0;
 
-  const { error: uploadError } = await supabase.storage
-    .from(SUPABASE_STORAGE_BUCKET)
-    .upload(storagePath, file, {
-      cacheControl: "3600",
-      upsert: true,
-      contentType: file.type || "application/octet-stream",
+  for (let i = 0; i < files.length; i += 1) {
+    const file = files[i];
+    const safeFileName = sanitizeStorageFileName(file.name);
+    const storagePath = `${cleanOrderId}/${Date.now()}_${i}_${safeFileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(SUPABASE_STORAGE_BUCKET)
+      .upload(storagePath, file, {
+        cacheControl: "3600",
+        upsert: true,
+        contentType: file.type || "application/octet-stream",
+      });
+
+    if (uploadError) {
+      throw new Error(
+        `Falha ao enviar o arquivo "${file.name}" para a nuvem (${uploadError.message}).`
+      );
+    }
+
+    const { data: publicData } = supabase.storage
+      .from(SUPABASE_STORAGE_BUCKET)
+      .getPublicUrl(storagePath);
+
+    const publicUrl = publicData?.publicUrl ?? "";
+    if (!isSafeHttpsUrl(publicUrl)) {
+      throw new Error(
+        `Não foi possível obter a URL pública segura do arquivo "${file.name}".`
+      );
+    }
+
+    uploadedEntries.push({
+      arquivoNome: file.name,
+      arquivoUrl: publicUrl,
     });
-
-  if (uploadError) {
-    throw new Error(
-      `Falha ao enviar o arquivo para a nuvem (${uploadError.message}).`
-    );
+    totalBytes += file.size;
   }
 
-  const { data: publicData } = supabase.storage
-    .from(SUPABASE_STORAGE_BUCKET)
-    .getPublicUrl(storagePath);
-
-  const publicUrl = publicData?.publicUrl ?? "";
-  if (!isSafeHttpsUrl(publicUrl)) {
-    throw new Error("Não foi possível obter a URL pública segura do arquivo.");
-  }
-
+  const joinedUrls = uploadedEntries.map((e) => e.arquivoUrl).join("\n");
+  const joinedNames = uploadedEntries.map((e) => e.arquivoNome).join(", ");
   const shouldAdvance = options?.advanceToProduction !== false;
   let updateError: { message: string } | null = null;
 
   if (shouldAdvance) {
-    // Atualiza arquivo_url, arquivo_nome e avança para "Em Produção" (tentando também coluna `status = "em_producao"` caso exista)
     const primaryRes = await supabase
       .from("pedidos")
       .update({
-        arquivo_url: publicUrl,
-        arquivo_nome: file.name,
+        arquivo_url: joinedUrls,
+        arquivo_nome: joinedNames,
         status_pagamento: "Em Produção" as OrderPaymentStatus,
         status: "em_producao",
       })
@@ -644,8 +690,8 @@ export async function uploadArquivoClienteStorage(
       const fallbackRes = await supabase
         .from("pedidos")
         .update({
-          arquivo_url: publicUrl,
-          arquivo_nome: file.name,
+          arquivo_url: joinedUrls,
+          arquivo_nome: joinedNames,
           status_pagamento: "Em Produção" as OrderPaymentStatus,
         })
         .eq("id", orderId);
@@ -655,8 +701,8 @@ export async function uploadArquivoClienteStorage(
     const refRes = await supabase
       .from("pedidos")
       .update({
-        arquivo_url: publicUrl,
-        arquivo_nome: file.name,
+        arquivo_url: joinedUrls,
+        arquivo_nome: joinedNames,
       })
       .eq("id", orderId);
     updateError = refRes.error;
@@ -664,40 +710,61 @@ export async function uploadArquivoClienteStorage(
 
   if (updateError) {
     throw new Error(
-      `Arquivo enviado, mas falhou ao vincular ao pedido (${updateError.message}).`
+      `Arquivos enviados, mas falhou ao vincular ao pedido (${updateError.message}).`
     );
   }
 
-  // Salva também backup local para consulta instantânea na sessão atual
-  await saveOrderFile(orderId, file);
+  // Salva também backup local do primeiro arquivo e metadados consolidados
+  await saveOrderFile(orderId, files[0]);
   saveOrderLocalMeta(orderId, {
-    uploadedFileName: file.name,
-    uploadedFileSize: file.size,
+    uploadedFileName: joinedNames,
+    uploadedFileSize: totalBytes,
     uploadedAt: new Date().toISOString(),
   });
 
   return {
-    arquivoUrl: publicUrl,
-    arquivoNome: file.name,
+    arquivoUrl: joinedUrls,
+    arquivoNome: joinedNames,
+    arquivos: uploadedEntries,
     nextStatus: shouldAdvance ? "Em Produção" : undefined,
   };
 }
 
+export async function uploadArquivoClienteStorage(
+  orderId: string,
+  file: File,
+  options?: { advanceToProduction?: boolean }
+): Promise<UploadOrderFileResult> {
+  return uploadMultiplosArquivosClienteStorage(orderId, [file], options);
+}
+
 /**
  * Chama a Edge Function `notificar-whatsapp-dono` com `tipo: 'ARQUIVO_ENVIADO'`
- * e envia notificação imediata via Bot do Telegram com link direto do arquivo e botão de painel.
+ * e envia notificação imediata via Bot do Telegram com todos os arquivos e botão de painel.
  */
 export async function notificarArquivoEnviadoDono(
   orderId: string,
   linkArquivo: string,
-  fallbackPedido?: Partial<PedidoRecord>
+  fallbackPedido?: Partial<PedidoRecord>,
+  arquivosList?: UploadedOrderFileEntry[]
 ): Promise<void> {
-  if (!orderId || !isSafeHttpsUrl(linkArquivo)) return;
+  if (!orderId) return;
+
+  const parsedEntries =
+    arquivosList && arquivosList.length > 0
+      ? arquivosList.filter((e) => isSafeHttpsUrl(e.arquivoUrl))
+      : parseOrderFileEntries(linkArquivo, fallbackPedido?.arquivo_nome);
+
+  if (parsedEntries.length === 0) return;
+
+  const joinedUrls = parsedEntries.map((e) => e.arquivoUrl).join("\n");
+  const joinedNames = parsedEntries.map((e) => e.arquivoNome).join(", ");
 
   let resolvedPedido: Partial<PedidoRecord> = {
     id: orderId,
     ...(fallbackPedido ?? {}),
-    arquivo_url: linkArquivo,
+    arquivo_url: joinedUrls,
+    arquivo_nome: fallbackPedido?.arquivo_nome || joinedNames,
   };
 
   try {
@@ -710,7 +777,9 @@ export async function notificarArquivoEnviadoDono(
     if (freshOrder && typeof freshOrder === "object") {
       resolvedPedido = {
         ...(freshOrder as PedidoRecord),
-        arquivo_url: linkArquivo,
+        arquivo_url: joinedUrls,
+        arquivo_nome:
+          (freshOrder as PedidoRecord).arquivo_nome || joinedNames,
       };
     }
   } catch {
@@ -721,10 +790,6 @@ export async function notificarArquivoEnviadoDono(
   const resolvedItems = Array.isArray(resolvedPedido.itens)
     ? (resolvedPedido.itens as PedidoItemRecord[])
     : [];
-  const resolvedFileName =
-    (typeof resolvedPedido.arquivo_nome === "string" &&
-      resolvedPedido.arquivo_nome.trim()) ||
-    "arquivo_pedido";
 
   await Promise.allSettled([
     supabase.functions
@@ -732,7 +797,8 @@ export async function notificarArquivoEnviadoDono(
         body: {
           tipo: "ARQUIVO_ENVIADO",
           pedido: resolvedPedido,
-          link_arquivo: linkArquivo,
+          link_arquivo: parsedEntries[0].arquivoUrl,
+          links_arquivos: parsedEntries,
         },
       })
       .then(({ error: fnError }) => {
@@ -747,8 +813,9 @@ export async function notificarArquivoEnviadoDono(
       orderCode: shortId,
       clienteNome: resolvedPedido.cliente_nome ?? "Cliente",
       itens: resolvedItems,
-      arquivoNome: resolvedFileName,
-      arquivoUrl: linkArquivo,
+      arquivoNome: resolvedPedido.arquivo_nome || joinedNames,
+      arquivoUrl: parsedEntries[0].arquivoUrl,
+      arquivos: parsedEntries,
     }),
   ]);
 }
