@@ -18,12 +18,16 @@ import {
   RotateCcw,
   Laptop,
   MapPin,
+  Banknote,
 } from "lucide-react";
 import { formatBRL, buildWhatsAppUrl } from "../data/catalog";
 import {
+  CASH_STATUS_DISPLAY_LABEL,
   PedidoRecord,
   buildTiOrderWhatsAppMessage,
   computeApprovedOrderStatus,
+  getOrderStatusDisplayLabel,
+  isCashPaymentMethod,
   isTiOnlyOrder,
   normalizeOrderStatus,
   summarizeOrderItems,
@@ -627,6 +631,11 @@ export function MyOrdersModal({
                   const normalizedStatus = normalizeOrderStatus(
                     order.status_pagamento
                   );
+                  const isCashOrder = isCashPaymentMethod(order.forma_pagamento);
+                  const statusDisplayLabel = getOrderStatusDisplayLabel(
+                    normalizedStatus,
+                    order.forma_pagamento
+                  );
                   const meta = orderMetaMap[order.id];
                   const isPixOrder =
                     meta?.paymentProvider === "pagbank_pix" ||
@@ -674,10 +683,11 @@ export function MyOrdersModal({
                         </div>
                         <span
                           className={`rounded-full border px-3 py-1 text-[11px] font-extrabold ${getStatusBadgeClasses(
-                            normalizedStatus
+                            normalizedStatus,
+                            order.forma_pagamento
                           )}`}
                         >
-                          {normalizedStatus}
+                          {statusDisplayLabel}
                         </span>
                       </div>
 
@@ -687,11 +697,26 @@ export function MyOrdersModal({
                           status={normalizedStatus}
                           compact
                           isTiOnly={isTiOnly}
+                          paymentMethod={order.forma_pagamento}
                         />
                       </div>
 
-                      {/* Pix Pending Timer & Actions */}
-                      {normalizedStatus === "Aguardando Pagamento" && (
+                      {/* Cash on Pickup Notice OR Pix Pending Timer & Actions */}
+                      {normalizedStatus === "Aguardando Pagamento" && isCashOrder && (
+                        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-950 flex items-start gap-2.5">
+                          <Banknote className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="font-extrabold text-emerald-900">
+                              {CASH_STATUS_DISPLAY_LABEL}
+                            </p>
+                            <p className="text-emerald-800/85">
+                              Retirada e pagamento no local: Rua Flor de Santana, Nº 1016 — Santa Fé / Ancuri.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {normalizedStatus === "Aguardando Pagamento" && !isCashOrder && (
                         <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="font-bold text-amber-900 flex items-center gap-1.5">

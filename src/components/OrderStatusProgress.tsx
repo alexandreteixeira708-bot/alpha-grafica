@@ -1,14 +1,26 @@
-import { Check, Clock, AlertTriangle, FileUp, Palette, Wrench, PackageCheck, CheckCircle2, Laptop } from "lucide-react";
-import { OrderPaymentStatus, normalizeOrderStatus } from "../lib/supabase";
+import { Check, Clock, AlertTriangle, FileUp, Palette, Wrench, PackageCheck, CheckCircle2, Laptop, Banknote } from "lucide-react";
+import {
+  CASH_STATUS_DISPLAY_LABEL,
+  OrderPaymentStatus,
+  isCashPaymentMethod,
+  normalizeOrderStatus,
+} from "../lib/supabase";
 
 interface OrderStatusProgressProps {
   status: string;
   compact?: boolean;
   isTiOnly?: boolean;
+  paymentMethod?: string | null;
 }
 
-export function getStatusBadgeClasses(rawStatus: string): string {
+export function getStatusBadgeClasses(
+  rawStatus: string,
+  paymentMethod?: string | null
+): string {
   const status = normalizeOrderStatus(rawStatus);
+  if (status === "Aguardando Pagamento" && isCashPaymentMethod(paymentMethod)) {
+    return "bg-emerald-50 text-emerald-800 border-emerald-200";
+  }
   switch (status) {
     case "Aguardando Pagamento":
       return "bg-amber-50 text-amber-800 border-amber-200";
@@ -35,8 +47,11 @@ export function OrderStatusProgress({
   status: rawStatus,
   compact = false,
   isTiOnly = false,
+  paymentMethod = null,
 }: OrderStatusProgressProps) {
   const status: OrderPaymentStatus = normalizeOrderStatus(rawStatus);
+  const isCashRegistered =
+    status === "Aguardando Pagamento" && isCashPaymentMethod(paymentMethod);
 
   if (status === "Expirado") {
     return (
@@ -59,12 +74,21 @@ export function OrderStatusProgress({
   }[] = [
     {
       key: "payment",
-      label:
-        status === "Aguardando Pagamento"
+      label: isCashRegistered
+        ? CASH_STATUS_DISPLAY_LABEL
+        : status === "Aguardando Pagamento"
           ? "Aguardando Pagamento"
           : "Pagamento Aprovado",
-      shortLabel: status === "Aguardando Pagamento" ? "Pagamento" : "Pago",
-      icon: status === "Aguardando Pagamento" ? Clock : Check,
+      shortLabel: isCashRegistered
+        ? "Na retirada"
+        : status === "Aguardando Pagamento"
+          ? "Pagamento"
+          : "Pago",
+      icon: isCashRegistered
+        ? Banknote
+        : status === "Aguardando Pagamento"
+          ? Clock
+          : Check,
     },
     {
       key: "prep",

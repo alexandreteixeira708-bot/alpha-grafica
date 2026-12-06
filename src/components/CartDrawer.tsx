@@ -43,6 +43,8 @@ import {
   PedidoRecord,
   buildTiOrderWhatsAppMessage,
   computeApprovedOrderStatus,
+  getOrderStatusDisplayLabel,
+  isCashPaymentMethod,
   isTiOnlyOrder,
   isTiServiceItem,
   maskBrazilianPhone,
@@ -79,6 +81,8 @@ import {
   uploadArquivoClienteStorage,
   verificarStatusPagamentoPagBank,
 } from "../services/pagbankService";
+import { notificarPedidoDinheiroTelegram } from "../services/telegramService";
+import { OrderStatusProgress } from "./OrderStatusProgress";
 
 type PaymentMethod = "pix" | "card" | "cash";
 type CardModality = "credit" | "debit";
@@ -1178,6 +1182,20 @@ export function CartDrawer({
         }
       }
 
+      if (paymentMethod === "cash") {
+        void notificarPedidoDinheiroTelegram({
+          orderCode: shortCode,
+          clienteNome: cleanName,
+          clienteTelefone: cleanPhone,
+          deliveryLabel,
+          address: cleanAddress,
+          itens: itensPayload,
+          valorTotal: finalAmount,
+          troco: cashChangeFor.trim(),
+          observacoes: orderNotes.trim(),
+        });
+      }
+
       // Tokenize & save card safely if user opted-in (never store PAN/CVV)
       if (
         paymentMethod === "card" &&
@@ -1294,7 +1312,7 @@ export function CartDrawer({
       lines.push(
         "",
         `💳 *Forma de Pagamento:* ${formaPagamentoLabel}`,
-        `📌 *Status:* ${statusPagamentoFinal}`,
+        `📌 *Status:* ${getOrderStatusDisplayLabel(statusPagamentoFinal, formaPagamentoLabel)}`,
         `💰 *Valor Total:* *${formatBRL(finalAmount)}*`
       );
 
@@ -2485,13 +2503,18 @@ export function CartDrawer({
               <span
                 className={`inline-block rounded-full px-3 py-1 text-xs font-extrabold ${
                   confirmedStatus === "Aguardando Pagamento"
-                    ? "bg-amber-100 text-amber-900"
+                    ? isCashPaymentMethod(confirmedPaymentLabel)
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-900"
                     : confirmedStatus === "Expirado"
                       ? "bg-red-100 text-red-700"
                       : "bg-emerald-100 text-emerald-800"
                 }`}
               >
-                {confirmedStatus}
+                {getOrderStatusDisplayLabel(
+                  confirmedStatus,
+                  confirmedPaymentLabel
+                )}
               </span>
               <p className="text-xs sm:text-sm text-[#0A1145]/75 leading-relaxed pt-1">
                 Valor de{" "}
@@ -2500,6 +2523,16 @@ export function CartDrawer({
                 </strong>{" "}
                 ({confirmedPaymentLabel}).
               </p>
+            </div>
+
+            {/* Barra de Progresso do Pedido */}
+            <div className="w-full max-w-sm rounded-2xl bg-white border border-[#0A1145]/10 p-3.5 shadow-sm">
+              <OrderStatusProgress
+                status={confirmedStatus}
+                compact
+                isTiOnly={confirmedIsTiOnly}
+                paymentMethod={confirmedPaymentLabel}
+              />
             </div>
 
             {/* Bloco Pix Dinâmico PagBank + Cronômetro 20:00 + Realtime */}

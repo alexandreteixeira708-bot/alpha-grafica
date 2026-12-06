@@ -108,6 +108,27 @@ export function normalizeOrderStatus(rawStatus?: string | null): OrderPaymentSta
   return "Aguardando Pagamento";
 }
 
+export const CASH_STATUS_DISPLAY_LABEL =
+  "Pedido registrado — pagamento na retirada";
+
+export function isCashPaymentMethod(formaPagamento?: string | null): boolean {
+  return (formaPagamento ?? "").toLowerCase().includes("dinheiro");
+}
+
+export function getOrderStatusDisplayLabel(
+  rawStatus?: string | null,
+  formaPagamento?: string | null
+): string {
+  const normalized = normalizeOrderStatus(rawStatus);
+  if (
+    normalized === "Aguardando Pagamento" &&
+    isCashPaymentMethod(formaPagamento)
+  ) {
+    return CASH_STATUS_DISPLAY_LABEL;
+  }
+  return normalized;
+}
+
 export function isTiServiceItem(
   item: Pick<PedidoItemRecord, "product_id" | "nome">
 ): boolean {

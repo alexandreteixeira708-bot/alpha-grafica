@@ -25,6 +25,7 @@ import {
   OrderPaymentStatus,
   PedidoRecord,
   formatWhatsAppDirectLink,
+  getOrderStatusDisplayLabel,
   isAdminEmail,
   isTiOnlyOrder,
   normalizeOrderStatus,
@@ -681,10 +682,14 @@ export function AdminPanel({
                             </span>
                             <span
                               className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${getStatusBadgeClasses(
-                                normalizedStatus
+                                normalizedStatus,
+                                pedido.forma_pagamento
                               )}`}
                             >
-                              {normalizedStatus}
+                              {getOrderStatusDisplayLabel(
+                                normalizedStatus,
+                                pedido.forma_pagamento
+                              )}
                             </span>
                           </div>
                           <h3 className="font-[family-name:var(--font-display)] font-bold text-base sm:text-lg text-[#0A1145]">
@@ -742,6 +747,7 @@ export function AdminPanel({
                           status={normalizedStatus}
                           compact
                           isTiOnly={isTiOnly}
+                          paymentMethod={pedido.forma_pagamento}
                         />
                       </div>
 

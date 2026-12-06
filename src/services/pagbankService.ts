@@ -13,6 +13,7 @@ import {
   saveOrderFile,
   saveOrderLocalMeta,
 } from "../lib/pagbank";
+import { sendTelegramMessage } from "./telegramService";
 
 // =============================================================================
 // SERVIÇO DE COBRANÇA, VERIFICAÇÃO REALTIME E UPLOAD — ALPHA GRÁFICA
@@ -679,15 +680,27 @@ export async function notificarArquivoEnviadoDono(
   }
 
   try {
-    await supabase.functions.invoke("notificar-whatsapp-dono", {
-      body: {
-        tipo: "ARQUIVO_ENVIADO",
-        pedido: resolvedPedido,
-        link_arquivo: linkArquivo,
-      },
-    });
+    const { error: fnError } = await supabase.functions.invoke(
+      "notificar-whatsapp-dono",
+      {
+        body: {
+          tipo: "ARQUIVO_ENVIADO",
+          pedido: resolvedPedido,
+          link_arquivo: linkArquivo,
+        },
+      }
+    );
+
+    if (fnError) {
+      throw fnError;
+    }
   } catch (err) {
-    console.error("Erro ao notificar envio de arquivo no Telegram:", err);
+    console.error("Erro ao notificar envio de arquivo via Edge Function:", err);
+    const shortId = String(orderId).slice(0, 8).toUpperCase();
+    const safeUrl = linkArquivo.replace(/&/g, "&amp;");
+    await sendTelegramMessage(
+      `📎 <b>ARQUIVO ENVIADO #${shortId}</b>\nCliente: ${resolvedPedido.cliente_nome ?? "Cliente"}\nArquivo: ${safeUrl}`
+    );
   }
 }
 
@@ -828,5 +841,13 @@ export async function enviarBriefingArtePedido(
 
   if (fnError) {
     console.error("Erro ao notificar briefing de arte no Telegram:", fnError);
+    const shortId = String(orderId).slice(0, 8).toUpperCase();
+    const safeBriefing = cleanBriefing
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    await sendTelegramMessage(
+      `🎨 <b>BRIEFING DE ARTE #${shortId}</b>\nCliente: ${resolvedPedido.cliente_nome ?? "Cliente"}\nDetalhes: ${safeBriefing}`
+    );
   }
 }
