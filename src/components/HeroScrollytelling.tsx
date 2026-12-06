@@ -28,6 +28,7 @@ function InstagramColorIcon() {
 interface HeroScrollytellingProps {
   onExploreCatalog: () => void;
   onExploreCategory: (category: MainCategory) => void;
+  onOpenMyOrders: () => void;
 }
 
 const SCENES = [
@@ -72,6 +73,7 @@ const SCENES = [
 export function HeroScrollytelling({
   onExploreCatalog,
   onExploreCategory,
+  onOpenMyOrders,
 }: HeroScrollytellingProps) {
   const mobileCardRefs = useRef<(HTMLElement | null)[]>([]);
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
@@ -182,13 +184,21 @@ export function HeroScrollytelling({
                 <ArrowDown className="w-4 h-4 shrink-0" />
               </button>
 
+              <button
+                type="button"
+                onClick={onOpenMyOrders}
+                className="inline-flex items-center justify-center sm:justify-start gap-1.5 py-0.5 text-xs sm:text-sm font-semibold text-white/95 hover:text-[#F25C05] underline underline-offset-4 decoration-white/35 hover:decoration-[#F25C05] transition-colors cursor-pointer"
+              >
+                <span>Já comprou? Acompanhe seu pedido aqui →</span>
+              </button>
+
               <a
                 href={buildWhatsAppUrl(
                   "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida ou solicitar um orçamento especial."
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center sm:justify-start gap-2 py-1 text-xs sm:text-sm font-semibold text-white/90 hover:text-white underline underline-offset-4 decoration-white/35 hover:decoration-[#F25C05] transition-colors"
+                className="inline-flex items-center justify-center sm:justify-start gap-2 py-0.5 text-xs sm:text-sm font-medium text-white/80 hover:text-white underline underline-offset-4 decoration-white/30 hover:decoration-[#F25C05] transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
                 <span>Dúvidas ou orçamento especial no WhatsApp</span>
@@ -326,13 +336,21 @@ export function HeroScrollytelling({
                 <ArrowDown className="w-4 h-4 shrink-0" />
               </button>
 
+              <button
+                type="button"
+                onClick={onOpenMyOrders}
+                className="inline-flex items-center gap-1.5 py-0.5 text-xs sm:text-sm font-semibold text-white/95 hover:text-[#F25C05] underline underline-offset-4 decoration-white/35 hover:decoration-[#F25C05] transition-colors cursor-pointer"
+              >
+                <span>Já comprou? Acompanhe seu pedido aqui →</span>
+              </button>
+
               <a
                 href={buildWhatsAppUrl(
                   "Olá, Alpha Gráfica! Gostaria de tirar uma dúvida ou solicitar um orçamento especial."
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 py-1 text-xs sm:text-sm font-semibold text-white/90 hover:text-white underline underline-offset-4 decoration-white/35 hover:decoration-[#F25C05] transition-colors"
+                className="inline-flex items-center gap-2 py-0.5 text-xs sm:text-sm font-medium text-white/80 hover:text-white underline underline-offset-4 decoration-white/30 hover:decoration-[#F25C05] transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-[#F25C05] shrink-0" />
                 <span>Dúvidas ou orçamento especial no WhatsApp</span>

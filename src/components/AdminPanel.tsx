@@ -16,6 +16,7 @@ import {
   FileDown,
   PlayCircle,
   ShieldCheck,
+  Laptop,
 } from "lucide-react";
 import { formatBRL } from "../data/catalog";
 import {
@@ -25,6 +26,7 @@ import {
   PedidoRecord,
   formatWhatsAppDirectLink,
   isAdminEmail,
+  isTiOnlyOrder,
   normalizeOrderStatus,
   sanitizeCsvCell,
   supabase,
@@ -646,6 +648,12 @@ export function AdminPanel({
                     storedFile?.fileName ||
                     localMeta?.uploadedFileName ||
                     null;
+                  const isTiOnly = isTiOnlyOrder(items);
+                  const isTiAwaitingDevice =
+                    isTiOnly &&
+                    (normalizedStatus === "Pagamento Aprovado" ||
+                      normalizedStatus ===
+                        "Pago • Aguardando Envio de Arquivo/PDF");
 
                   return (
                     <article
@@ -730,94 +738,127 @@ export function AdminPanel({
 
                       {/* Visual Workflow Tracker */}
                       <div className="rounded-2xl bg-[#F4F6FA] border border-[#0A1145]/8 p-3.5">
-                        <OrderStatusProgress status={normalizedStatus} compact />
+                        <OrderStatusProgress
+                          status={normalizedStatus}
+                          compact
+                          isTiOnly={isTiOnly}
+                        />
                       </div>
 
-                      {/* Quick Action Bar for File Download & Production Start */}
-                      {(cloudFileUrl ||
-                        storedFile ||
-                        displayFileName ||
-                        normalizedStatus ===
-                          "Pago • Aguardando Envio de Arquivo/PDF") && (
-                        <div className="rounded-2xl bg-[#0A1145]/[0.03] border border-[#0A1145]/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                          <div className="text-xs text-[#0A1145]">
-                            {cloudFileUrl ? (
-                              <p className="font-bold">
-                                Arquivo do cliente (Nuvem):{" "}
-                                <span className="text-[#F25C05]">
-                                  {displayFileName || "Arquivo anexado"}
-                                </span>
-                              </p>
-                            ) : storedFile ? (
-                              <p className="font-bold">
-                                Arquivo enviado pelo cliente:{" "}
-                                <span className="text-[#F25C05]">
-                                  {storedFile.fileName}
-                                </span>{" "}
-                                ({formatFileSize(storedFile.fileSize)})
-                              </p>
-                            ) : displayFileName ? (
-                              <p className="font-bold">
-                                Arquivo registrado:{" "}
-                                <span className="text-[#F25C05]">
-                                  {displayFileName}
-                                </span>{" "}
-                                (enviado via WhatsApp)
-                              </p>
+                      {/* Quick Action Bar for TI Device Drop-Off or File Download & Production Start */}
+                      {isTiAwaitingDevice ? (
+                        <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                          <div className="text-xs text-emerald-950 flex items-center gap-2">
+                            <Laptop className="w-4 h-4 text-emerald-700 shrink-0" />
+                            <p className="font-semibold">
+                              Serviço de TI pago: aguardando entrega do aparelho no Bairro Ancuri ou envio via Uber / 99 Moto.
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={updatingOrderId === pedido.id}
+                            onClick={() =>
+                              handleStatusChange(pedido.id, "Em Produção")
+                            }
+                            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
+                          >
+                            {updatingOrderId === pedido.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
-                              <p className="font-semibold text-[#0A1145]/75">
-                                Aguardando arquivo do cliente (site / WhatsApp) para iniciar produção.
-                              </p>
+                              <PlayCircle className="w-4 h-4" />
                             )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            {cloudFileUrl ? (
-                              <a
-                                href={cloudFileUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                download={displayFileName || undefined}
-                                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors"
-                              >
-                                <FileDown className="w-4 h-4 text-[#F25C05]" />
-                                <span>Baixar Arquivo do Cliente</span>
-                              </a>
-                            ) : storedFile ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleDownloadCustomerFile(storedFile)
-                                }
-                                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
-                              >
-                                <FileDown className="w-4 h-4 text-[#F25C05]" />
-                                <span>Baixar Arquivo do Cliente</span>
-                              </button>
-                            ) : null}
-
-                            {normalizedStatus ===
-                              "Pago • Aguardando Envio de Arquivo/PDF" && (
-                              <button
-                                type="button"
-                                disabled={updatingOrderId === pedido.id}
-                                onClick={() =>
-                                  handleStatusChange(pedido.id, "Em Produção")
-                                }
-                                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] disabled:opacity-60 text-white text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
-                              >
-                                {updatingOrderId === pedido.id ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <PlayCircle className="w-4 h-4" />
-                                )}
-                                <span>
-                                  Confirmar Recebimento do Arquivo • Iniciar Produção
-                                </span>
-                              </button>
-                            )}
-                          </div>
+                            <span>
+                              Confirmar Recebimento do Aparelho • Iniciar Serviço
+                            </span>
+                          </button>
                         </div>
+                      ) : (
+                        (cloudFileUrl ||
+                          storedFile ||
+                          displayFileName ||
+                          normalizedStatus ===
+                            "Pago • Aguardando Envio de Arquivo/PDF") && (
+                          <div className="rounded-2xl bg-[#0A1145]/[0.03] border border-[#0A1145]/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div className="text-xs text-[#0A1145]">
+                              {cloudFileUrl ? (
+                                <p className="font-bold">
+                                  Arquivo do cliente (Nuvem):{" "}
+                                  <span className="text-[#F25C05]">
+                                    {displayFileName || "Arquivo anexado"}
+                                  </span>
+                                </p>
+                              ) : storedFile ? (
+                                <p className="font-bold">
+                                  Arquivo enviado pelo cliente:{" "}
+                                  <span className="text-[#F25C05]">
+                                    {storedFile.fileName}
+                                  </span>{" "}
+                                  ({formatFileSize(storedFile.fileSize)})
+                                </p>
+                              ) : displayFileName ? (
+                                <p className="font-bold">
+                                  Arquivo registrado:{" "}
+                                  <span className="text-[#F25C05]">
+                                    {displayFileName}
+                                  </span>{" "}
+                                  (enviado via WhatsApp)
+                                </p>
+                              ) : (
+                                <p className="font-semibold text-[#0A1145]/75">
+                                  Aguardando arquivo do cliente (site / WhatsApp) para iniciar produção.
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {cloudFileUrl ? (
+                                <a
+                                  href={cloudFileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  download={displayFileName || undefined}
+                                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors"
+                                >
+                                  <FileDown className="w-4 h-4 text-[#F25C05]" />
+                                  <span>Baixar Arquivo do Cliente</span>
+                                </a>
+                              ) : storedFile ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDownloadCustomerFile(storedFile)
+                                  }
+                                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0A1145]/20 hover:border-[#0A1145] text-[#0A1145] text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
+                                >
+                                  <FileDown className="w-4 h-4 text-[#F25C05]" />
+                                  <span>Baixar Arquivo do Cliente</span>
+                                </button>
+                              ) : null}
+
+                              {normalizedStatus ===
+                                "Pago • Aguardando Envio de Arquivo/PDF" && (
+                                <button
+                                  type="button"
+                                  disabled={updatingOrderId === pedido.id}
+                                  onClick={() =>
+                                    handleStatusChange(pedido.id, "Em Produção")
+                                  }
+                                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] disabled:opacity-60 text-white text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
+                                >
+                                  {updatingOrderId === pedido.id ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <PlayCircle className="w-4 h-4" />
+                                  )}
+                                  <span>
+                                    Confirmar Recebimento do Arquivo • Iniciar Produção
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )
                       )}
 
                       {/* Order Items List */}

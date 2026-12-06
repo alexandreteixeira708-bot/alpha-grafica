@@ -9,6 +9,7 @@ import {
   Trash2,
   Loader2,
   ExternalLink,
+  Sparkles,
 } from "lucide-react";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
@@ -24,8 +25,8 @@ import {
   formatWhatsAppDirectLink,
 } from "../lib/supabase";
 import {
+  enviarBriefingArtePedido,
   isSafeHttpsUrl,
-  markOrderNoReferences,
   notificarArquivoEnviadoDono,
   uploadArquivoClienteStorage,
 } from "../services/pagbankService";
@@ -68,7 +69,11 @@ export function OrderFileUploadModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
-  const [noReferencesConfirmed, setNoReferencesConfirmed] = useState(false);
+
+  // Briefing da arte (para pedidos com "Criar arte do zero")
+  const [briefingText, setBriefingText] = useState("");
+  const [briefingSuccess, setBriefingSuccess] = useState(false);
+  const [briefingSubmittedText, setBriefingSubmittedText] = useState("");
 
   useEffect(() => {
     if (!open || !orderId) return;
@@ -79,7 +84,9 @@ export function OrderFileUploadModal({
     setSavedFileSize(existing?.uploadedFileSize ?? 0);
     setSavedFileUrl(hasExistingUrl ? (initialFileUrl as string) : "");
     setSentSuccess(Boolean(hasExistingUrl));
-    setNoReferencesConfirmed(Boolean(existing?.noReferencesAcknowledged));
+    setBriefingText(existing?.briefingSubmittedText ?? "");
+    setBriefingSubmittedText(existing?.briefingSubmittedText ?? "");
+    setBriefingSuccess(Boolean(existing?.briefingSubmittedText));
     setErrorMsg(null);
   }, [open, orderId, initialFileName, initialFileUrl]);
 
@@ -119,7 +126,6 @@ export function OrderFileUploadModal({
     }
 
     setSelectedFile(file);
-    setNoReferencesConfirmed(false);
   };
 
   const handleSendToTeam = async () => {
@@ -134,7 +140,6 @@ export function OrderFileUploadModal({
       setSavedFileUrl(uploaded.arquivoUrl);
       setSelectedFile(null);
       setSentSuccess(true);
-      setNoReferencesConfirmed(false);
 
       await notificarArquivoEnviadoDono(
         orderId,
@@ -154,10 +159,55 @@ export function OrderFileUploadModal({
     }
   };
 
-  const handleNoReferences = async () => {
+  const handleSendBriefing = async () => {
+    if (uploading) return;
+    const cleanText = briefingText.trim();
+    if (cleanText.length < 10) {
+      setErrorMsg(
+        "Digite os detalhes da sua arte com pelo menos 10 caracteres."
+      );
+      return;
+    }
+
+    setUploading(true);
     setErrorMsg(null);
-    setNoReferencesConfirmed(true);
-    await markOrderNoReferences(orderId);
+
+    try {
+      let optionalLink: string | null = isSafeHttpsUrl(savedFileUrl)
+        ? savedFileUrl
+        : null;
+      let uploadedFileName = savedFileName;
+
+      if (selectedFile) {
+        const uploaded = await uploadArquivoClienteStorage(orderId, selectedFile);
+        optionalLink = uploaded.arquivoUrl;
+        uploadedFileName = uploaded.arquivoNome;
+        setSavedFileName(uploaded.arquivoNome);
+        setSavedFileSize(selectedFile.size);
+        setSavedFileUrl(uploaded.arquivoUrl);
+        setSelectedFile(null);
+      }
+
+      await enviarBriefingArtePedido(orderId, cleanText, {
+        linkArquivo: optionalLink,
+        fallbackPedido: orderData,
+      });
+
+      setBriefingSubmittedText(cleanText);
+      setBriefingSuccess(true);
+
+      if (uploadedFileName && optionalLink) {
+        onFileDispatched?.(orderId, uploadedFileName, optionalLink);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível enviar as especificações da arte."
+      );
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -179,7 +229,7 @@ export function OrderFileUploadModal({
               className="font-[family-name:var(--font-display)] font-extrabold text-base sm:text-lg leading-tight"
             >
               {isCreateArtwork
-                ? "Referências para Criação de Arte"
+                ? "Especificações da Criação de Arte"
                 : "Envie seu Arquivo para Impressão"}
             </h3>
           </div>
@@ -195,22 +245,6 @@ export function OrderFileUploadModal({
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4">
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900 flex items-start gap-2.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold">
-                {isCreateArtwork
-                  ? "Pagamento aprovado! Sua arte será criada pela nossa equipe."
-                  : "Seu pedido foi aprovado e aguarda o arquivo final!"}
-              </p>
-              <p className="text-emerald-800/85 mt-0.5">
-                {isCreateArtwork
-                  ? "Você pode enviar fotos, logotipo ou referências visuais abaixo, ou clicar em \"Não tenho referências, aguardar contato\"."
-                  : "Atenção: o pedido só entra em produção após o envio do arquivo (.PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI)."}
-              </p>
-            </div>
-          </div>
-
           <input
             ref={fileInputRef}
             type="file"
@@ -222,141 +256,240 @@ export function OrderFileUploadModal({
             className="hidden"
           />
 
-          {sentSuccess && hasFileInCloud ? (
-            <div className="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 space-y-2.5">
-              <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Arquivo enviado com sucesso para nossa equipe!</span>
-              </div>
-
-              <div className="rounded-xl bg-white border border-emerald-200 p-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#0A1145] truncate">
-                      {savedFileName}
-                    </p>
-                    {activeFileSize > 0 && (
-                      <p className="text-[11px] text-[#0A1145]/60 tabular-nums">
-                        {formatFileSize(activeFileSize)}
-                      </p>
-                    )}
-                  </div>
+          {isCreateArtwork ? (
+            briefingSuccess ? (
+              <div className="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 space-y-3">
+                <div className="flex items-start gap-2 text-xs sm:text-sm font-extrabold text-emerald-900">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>
+                    Especificações enviadas! Nossa equipe já recebeu os detalhes da sua arte.
+                  </span>
                 </div>
-                <a
-                  href={savedFileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
-                >
-                  <span>Abrir</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="text-xs font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
-              >
-                Trocar / enviar outro arquivo
-              </button>
-            </div>
-          ) : isCreateArtwork && noReferencesConfirmed && !selectedFile ? (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
-              <div className="flex items-start gap-2 text-xs font-bold text-emerald-900">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>
-                  Confirmado! Nossa equipe entrará em contato para criar sua arte do zero.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setNoReferencesConfirmed(false);
-                  fileInputRef.current?.click();
-                }}
-                className="text-xs font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
-              >
-                Anexar uma foto ou referência agora
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <label className="block text-xs font-bold text-[#0A1145]">
-                {isCreateArtwork
-                  ? "Anexar fotos ou referências (opcional)"
-                  : "Anexar arquivo obrigatório *"}
-              </label>
+                <p className="text-xs text-[#0A1145]/85 bg-white rounded-xl p-3 border border-emerald-200 whitespace-pre-line break-words">
+                  {briefingSubmittedText}
+                </p>
 
-              {!selectedFile ? (
+                {hasFileInCloud && (
+                  <div className="rounded-xl bg-white border border-emerald-200 p-3 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0A1145] truncate">
+                      Referência: {savedFileName}
+                    </span>
+                    <a
+                      href={savedFileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
+                    >
+                      <span>Abrir</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
+
                 <button
                   type="button"
-                  disabled={uploading}
-                  onClick={() => fileInputRef.current?.click()}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={() => setIsDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDragging(false);
-                    handlePickedFile(e.dataTransfer.files?.[0]);
-                  }}
-                  className={`w-full rounded-2xl border-2 border-dashed px-4 py-7 flex flex-col items-center justify-center text-center transition-colors ${
-                    isDragging
-                      ? "border-[#F25C05] bg-[#F25C05]/10 cursor-pointer"
-                      : "border-[#0A1145]/25 bg-[#F4F6FA] hover:border-[#F25C05] hover:bg-[#F25C05]/[0.04] cursor-pointer"
-                  }`}
+                  onClick={() => setBriefingSuccess(false)}
+                  className="text-xs font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center mb-2.5">
-                    <UploadCloud className="w-5 h-5" />
-                  </div>
-                  <p className="text-sm font-extrabold text-[#0A1145]">
-                    Clique ou arraste o arquivo aqui
-                  </p>
-                  <p className="text-[11px] text-[#0A1145]/65 mt-1">
-                    Formatos aceitos: .PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI (até 50 MB)
-                  </p>
+                  Editar ou complementar especificações
                 </button>
-              ) : (
-                <div className="rounded-2xl border border-[#0A1145]/20 bg-[#F4F6FA] p-3.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center shrink-0">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#0A1145] truncate">
-                        {selectedFile.name}
-                      </p>
-                      <p className="text-[11px] text-[#0A1145]/65 tabular-nums">
-                        {formatFileSize(selectedFile.size)} · Pronto para enviar
-                      </p>
-                    </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="modal-art-briefing"
+                    className="block text-xs sm:text-sm font-extrabold text-[#0A1145] mb-1.5"
+                  >
+                    Digite aqui como você deseja que seja sua arte{" "}
+                    <span className="text-[#F25C05]">*</span>
+                  </label>
+                  <textarea
+                    id="modal-art-briefing"
+                    rows={4}
+                    minLength={10}
+                    maxLength={2000}
+                    required
+                    disabled={uploading}
+                    value={briefingText}
+                    onChange={(e) => {
+                      setBriefingText(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder="Ex.: Quero uma xícara com o nome 'Maria' de um lado, uma foto/figurinha do outro, fundo azul claro e frase de aniversário. Se marcou caixinha personalizada, informe também o texto da caixa."
+                    className="w-full rounded-2xl border border-[#0A1145]/20 bg-[#F4F6FA] px-3.5 py-3 text-xs sm:text-sm text-[#0A1145] placeholder:text-[#0A1145]/45 focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05] resize-y"
+                  />
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-[#0A1145]/60">
+                    <span>Obrigatório (mínimo 10 caracteres)</span>
+                    <span className="tabular-nums">
+                      {briefingText.trim().length}/2000
+                    </span>
                   </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-[#0A1145]">
+                    Anexar foto, logotipo ou referência (opcional)
+                  </p>
+
+                  {!selectedFile ? (
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="w-full min-h-[46px] rounded-2xl border border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-[#F4F6FA] hover:bg-[#F25C05]/[0.04] px-4 py-3 flex items-center justify-center gap-2 text-xs font-bold text-[#0A1145] transition-colors cursor-pointer"
+                    >
+                      <UploadCloud className="w-4 h-4 text-[#F25C05] shrink-0" />
+                      <span>Selecionar imagem ou arquivo (opcional)</span>
+                    </button>
+                  ) : (
+                    <div className="rounded-2xl border border-[#0A1145]/20 bg-[#F4F6FA] p-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-[#0A1145] truncate">
+                            {selectedFile.name}
+                          </p>
+                          <p className="text-[11px] text-[#0A1145]/65 tabular-nums">
+                            {formatFileSize(selectedFile.size)}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => setSelectedFile(null)}
+                        aria-label="Remover arquivo opcional"
+                        className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          ) : (
+            <>
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">
+                    Seu pedido foi aprovado e aguarda o arquivo final!
+                  </p>
+                  <p className="text-emerald-800/85 mt-0.5">
+                    Atenção: o pedido só entra em produção após o envio do arquivo (.PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI).
+                  </p>
+                </div>
+              </div>
+
+              {sentSuccess && hasFileInCloud ? (
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 space-y-2.5">
+                  <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>Arquivo enviado com sucesso para nossa equipe!</span>
+                  </div>
+
+                  <div className="rounded-xl bg-white border border-emerald-200 p-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0A1145] truncate">
+                          {savedFileName}
+                        </p>
+                        {activeFileSize > 0 && (
+                          <p className="text-[11px] text-[#0A1145]/60 tabular-nums">
+                            {formatFileSize(activeFileSize)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <a
+                      href={savedFileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#F25C05] hover:underline shrink-0"
+                    >
+                      <span>Abrir</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+
                   <button
                     type="button"
-                    disabled={uploading}
-                    onClick={() => setSelectedFile(null)}
-                    aria-label="Remover arquivo selecionado"
-                    className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer shrink-0"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-xs font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    Trocar / enviar outro arquivo
                   </button>
                 </div>
-              )}
+              ) : (
+                <div className="space-y-3">
+                  <label className="block text-xs font-bold text-[#0A1145]">
+                    Anexar arquivo obrigatório *
+                  </label>
 
-              {isCreateArtwork && !selectedFile && (
-                <button
-                  type="button"
-                  onClick={handleNoReferences}
-                  className="w-full min-h-[42px] rounded-full border border-[#0A1145]/20 bg-white hover:border-[#F25C05] hover:text-[#F25C05] text-[#0A1145] text-xs font-bold px-4 py-2 transition-colors cursor-pointer"
-                >
-                  Não tenho referências, aguardar contato
-                </button>
+                  {!selectedFile ? (
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => fileInputRef.current?.click()}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragging(true);
+                      }}
+                      onDragLeave={() => setIsDragging(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragging(false);
+                        handlePickedFile(e.dataTransfer.files?.[0]);
+                      }}
+                      className={`w-full rounded-2xl border-2 border-dashed px-4 py-7 flex flex-col items-center justify-center text-center transition-colors ${
+                        isDragging
+                          ? "border-[#F25C05] bg-[#F25C05]/10 cursor-pointer"
+                          : "border-[#0A1145]/25 bg-[#F4F6FA] hover:border-[#F25C05] hover:bg-[#F25C05]/[0.04] cursor-pointer"
+                      }`}
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center mb-2.5">
+                        <UploadCloud className="w-5 h-5" />
+                      </div>
+                      <p className="text-sm font-extrabold text-[#0A1145]">
+                        Clique ou arraste o arquivo aqui
+                      </p>
+                      <p className="text-[11px] text-[#0A1145]/65 mt-1">
+                        Formatos aceitos: .PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI (até 50 MB)
+                      </p>
+                    </button>
+                  ) : (
+                    <div className="rounded-2xl border border-[#0A1145]/20 bg-[#F4F6FA] p-3.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#0A1145] text-[#F25C05] flex items-center justify-center shrink-0">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-[#0A1145] truncate">
+                            {selectedFile.name}
+                          </p>
+                          <p className="text-[11px] text-[#0A1145]/65 tabular-nums">
+                            {formatFileSize(selectedFile.size)} · Pronto para enviar
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => setSelectedFile(null)}
+                        aria-label="Remover arquivo selecionado"
+                        className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
-            </div>
+            </>
           )}
 
           {errorMsg && (
@@ -369,7 +502,26 @@ export function OrderFileUploadModal({
 
         {/* Footer CTA */}
         <div className="px-5 py-4 border-t border-[#0A1145]/10 bg-[#F4F6FA] flex flex-col sm:flex-row gap-2 shrink-0">
-          {selectedFile ? (
+          {isCreateArtwork && !briefingSuccess ? (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={handleSendBriefing}
+              className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-65 text-white px-5 py-3 text-xs sm:text-sm font-extrabold shadow-lg transition-colors cursor-pointer"
+            >
+              {uploading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Enviando especificações...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>Enviar Especificações da Arte</span>
+                </>
+              )}
+            </button>
+          ) : !isCreateArtwork && selectedFile ? (
             <button
               type="button"
               disabled={uploading}
@@ -384,11 +536,7 @@ export function OrderFileUploadModal({
               ) : (
                 <>
                   <UploadCloud className="w-4 h-4 shrink-0" />
-                  <span>
-                    {isCreateArtwork
-                      ? "Enviar Referência para Equipe"
-                      : "Enviar Arquivo para Produção"}
-                  </span>
+                  <span>Enviar Arquivo para Produção</span>
                 </>
               )}
             </button>
@@ -409,7 +557,7 @@ export function OrderFileUploadModal({
             onClick={onClose}
             className="min-h-[46px] rounded-full bg-white border border-[#0A1145]/15 hover:border-[#0A1145]/35 px-4 py-2.5 text-xs font-bold text-[#0A1145] cursor-pointer"
           >
-            {sentSuccess || noReferencesConfirmed ? "Concluir" : "Fechar"}
+            {sentSuccess || briefingSuccess ? "Concluir" : "Fechar"}
           </button>
         </div>
       </div>

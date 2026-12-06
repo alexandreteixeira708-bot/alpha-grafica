@@ -49,6 +49,7 @@ export interface OrderLocalMeta {
   uploadedAt?: string;
   whatsappDispatchedAt?: string;
   noReferencesAcknowledged?: boolean;
+  briefingSubmittedText?: string;
 }
 
 export interface OrderUploadedFileRecord {

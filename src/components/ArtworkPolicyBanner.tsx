@@ -22,12 +22,12 @@ export function ArtworkPolicyBanner() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 max-w-2xl">
-            <div className="rounded-2xl bg-[#F4F6FA] border border-[#0A1145]/10 p-4 sm:p-5">
+            <div className="rounded-2xl bg-[#F4F6FA] border border-[#0A1145]/10 p-4 sm:p-5 min-w-0">
               <div className="flex items-center gap-2 text-sm font-bold text-[#0A1145]">
-                <CheckCircle2 className="w-4 h-4 text-[#0A1145]" />
+                <CheckCircle2 className="w-4 h-4 text-[#0A1145] shrink-0" />
                 <span>1. Já tenho a arte pronta</span>
               </div>
-              <p className="text-xs text-[#0A1145]/75 mt-1.5 leading-relaxed">
+              <p className="text-xs sm:text-[13px] text-[#0A1145]/80 mt-2 leading-relaxed">
                 Você paga <strong>apenas o valor tabelado</strong> do produto ou serviço, sem custo extra de criação.
               </p>
               <p className="mt-2.5 text-xs font-bold text-[#0A1145] tabular-nums">
@@ -35,16 +35,16 @@ export function ArtworkPolicyBanner() {
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#F25C05]/[0.08] border border-[#F25C05]/30 p-4 sm:p-5">
+            <div className="rounded-2xl bg-[#F25C05]/[0.08] border border-[#F25C05]/30 p-4 sm:p-5 min-w-0">
               <div className="flex items-center gap-2 text-sm font-bold text-[#0A1145]">
-                <Sparkles className="w-4 h-4 text-[#F25C05]" />
+                <Sparkles className="w-4 h-4 text-[#F25C05] shrink-0" />
                 <span>2. Criação de arte do zero</span>
               </div>
-              <p className="text-xs text-[#0A1145]/80 mt-1.5 leading-relaxed">
-                Cobrada à parte a partir de <strong>R$ 10,00</strong>. O valor final varia conforme a complexidade e o serviço, sujeito a orçamento via WhatsApp.
+              <p className="text-xs sm:text-[13px] text-[#0A1145]/85 mt-2 leading-relaxed">
+                A partir de <strong>R$ 10,00</strong> para artes simples (foto, frase, nome ou montagem rápida) direto no carrinho. Para identidades visuais ou layouts complexos, fale conosco no WhatsApp antes de fechar.
               </p>
               <p className="mt-2.5 text-xs font-bold text-[#F25C05] tabular-nums">
-                A partir de + R$ 10,00 (estimativa inicial)
+                A partir de + R$ 10,00 (artes simples direto no carrinho)
               </p>
             </div>
           </div>

@@ -16,6 +16,7 @@ import {
   CATALOG_PRODUCTS,
   CartItem,
   CatalogProduct,
+  CustomCartServiceData,
   GiftBoxChoice,
   MainCategory,
   calculateCartItemTotals,
@@ -75,7 +76,7 @@ export default function App() {
   const [authAdminMode, setAuthAdminMode] = useState(false);
   const [authCheckoutPrompt, setAuthCheckoutPrompt] = useState(false);
   const [pendingActionAfterAuth, setPendingActionAfterAuth] = useState<
-    "none" | "checkout" | "admin"
+    "none" | "checkout" | "admin" | "orders"
   >("none");
   const [checkoutAutoAdvance, setCheckoutAutoAdvance] = useState(false);
 
@@ -239,6 +240,11 @@ export default function App() {
     let count = 0;
     let subtotal = 0;
     for (const item of cart) {
+      if (item.customService) {
+        count += item.quantity;
+        subtotal += item.customService.unitPrice * item.quantity;
+        continue;
+      }
       const product = CATALOG_PRODUCTS.find((p) => p.id === item.productId);
       if (!product) continue;
       count += item.quantity;
@@ -345,6 +351,36 @@ export default function App() {
     });
   };
 
+  const handleAddTiServiceToCart = (service: CustomCartServiceData) => {
+    const productId =
+      service.serviceType === "ti_computador"
+        ? "ti-formatacao-computador"
+        : "ti-formatacao-celular";
+    const cartKey = `${productId}__${service.unitPrice.toFixed(2)}__${service.summaryText}`;
+
+    setCart((prev) => {
+      const existing = prev.find((item) => item.cartKey === cartKey);
+      if (existing) {
+        return prev.map((item) =>
+          item.cartKey === cartKey
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
+      }
+      return [
+        ...prev,
+        {
+          cartKey,
+          productId,
+          quantity: 1,
+          artworkChoice: null,
+          selectedAddonIds: [],
+          customService: service,
+        },
+      ];
+    });
+  };
+
   const handleUpdateQuantity = (cartKey: string, nextQty: number) => {
     if (nextQty <= 0) {
       setCart((prev) => prev.filter((item) => item.cartKey !== cartKey));
@@ -421,6 +457,9 @@ export default function App() {
     if (pendingActionAfterAuth === "checkout") {
       setIsCartOpen(true);
       setCheckoutAutoAdvance(true);
+    } else if (pendingActionAfterAuth === "orders") {
+      setMyAccountTab("orders");
+      setMyOrdersOpen(true);
     } else if (pendingActionAfterAuth === "admin" && isAdminEmail(email)) {
       setAdminPanelOpen(true);
     }
@@ -457,12 +496,25 @@ export default function App() {
         {activeView === "ti" ? (
           <FormatacaoTISection
             onBackToGrafica={() => handleNavigateGraficaSection("catalogo")}
+            onAddTiServiceToCart={handleAddTiServiceToCart}
+            onOpenCart={() => setIsCartOpen(true)}
           />
         ) : (
           <>
             <HeroScrollytelling
               onExploreCatalog={scrollToCatalog}
               onExploreCategory={handleSelectFooterCategory}
+              onOpenMyOrders={() => {
+                if (userEmail && userId) {
+                  setMyAccountTab("orders");
+                  setMyOrdersOpen(true);
+                } else {
+                  setAuthAdminMode(false);
+                  setAuthCheckoutPrompt(false);
+                  setPendingActionAfterAuth("orders");
+                  setAuthModalOpen(true);
+                }
+              }}
             />
 
             <ArtworkPolicyBanner />
@@ -471,6 +523,8 @@ export default function App() {
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
               onAddToCart={handleAddToCart}
+              onAddTiServiceToCart={handleAddTiServiceToCart}
+              onOpenCart={() => setIsCartOpen(true)}
             />
 
             <SocialDesignSection />

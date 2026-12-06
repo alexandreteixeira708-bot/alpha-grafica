@@ -1,9 +1,10 @@
-import { Check, Clock, AlertTriangle, FileUp, Palette, Wrench, PackageCheck, CheckCircle2 } from "lucide-react";
+import { Check, Clock, AlertTriangle, FileUp, Palette, Wrench, PackageCheck, CheckCircle2, Laptop } from "lucide-react";
 import { OrderPaymentStatus, normalizeOrderStatus } from "../lib/supabase";
 
 interface OrderStatusProgressProps {
   status: string;
   compact?: boolean;
+  isTiOnly?: boolean;
 }
 
 export function getStatusBadgeClasses(rawStatus: string): string {
@@ -33,6 +34,7 @@ export function getStatusBadgeClasses(rawStatus: string): string {
 export function OrderStatusProgress({
   status: rawStatus,
   compact = false,
+  isTiOnly = false,
 }: OrderStatusProgressProps) {
   const status: OrderPaymentStatus = normalizeOrderStatus(rawStatus);
 
@@ -47,7 +49,7 @@ export function OrderStatusProgress({
     );
   }
 
-  const isCreationBranch = status === "Pago • Em Criação de Arte";
+  const isCreationBranch = !isTiOnly && status === "Pago • Em Criação de Arte";
 
   const steps: {
     key: string;
@@ -66,16 +68,22 @@ export function OrderStatusProgress({
     },
     {
       key: "prep",
-      label: isCreationBranch
-        ? "Em Criação de Arte"
-        : "Envio de Arquivo/PDF",
-      shortLabel: isCreationBranch ? "Criação Arte" : "Arquivo/PDF",
-      icon: isCreationBranch ? Palette : FileUp,
+      label: isTiOnly
+        ? "Envio do Aparelho"
+        : isCreationBranch
+          ? "Em Criação de Arte"
+          : "Envio de Arquivo/PDF",
+      shortLabel: isTiOnly
+        ? "Aparelho"
+        : isCreationBranch
+          ? "Criação Arte"
+          : "Arquivo/PDF",
+      icon: isTiOnly ? Laptop : isCreationBranch ? Palette : FileUp,
     },
     {
       key: "prod",
-      label: "Em Produção",
-      shortLabel: "Produção",
+      label: isTiOnly ? "Em Serviço" : "Em Produção",
+      shortLabel: isTiOnly ? "Serviço" : "Produção",
       icon: Wrench,
     },
     {
@@ -94,7 +102,7 @@ export function OrderStatusProgress({
 
   let activeIndex = 0;
   if (status === "Aguardando Pagamento") activeIndex = 0;
-  else if (status === "Pagamento Aprovado") activeIndex = 0;
+  else if (status === "Pagamento Aprovado") activeIndex = isTiOnly ? 1 : 0;
   else if (
     status === "Pago • Aguardando Envio de Arquivo/PDF" ||
     status === "Pago • Em Criação de Arte"

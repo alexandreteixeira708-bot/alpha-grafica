@@ -108,16 +108,54 @@ export function normalizeOrderStatus(rawStatus?: string | null): OrderPaymentSta
   return "Aguardando Pagamento";
 }
 
+export function isTiServiceItem(
+  item: Pick<PedidoItemRecord, "product_id" | "nome">
+): boolean {
+  const pid = (item.product_id ?? "").toLowerCase();
+  const name = (item.nome ?? "").toLowerCase();
+  return (
+    pid.startsWith("ti-formatacao-") ||
+    pid === "formatacao-celular-android" ||
+    pid === "formatacao-notebook-recentes" ||
+    pid === "formatacao-notebook-antigos" ||
+    name.startsWith("formatação de computador") ||
+    name.startsWith("formatação de notebook") ||
+    name.startsWith("formatação de celular")
+  );
+}
+
+export function isTiOnlyOrder(
+  itens: Pick<PedidoItemRecord, "product_id" | "nome">[]
+): boolean {
+  return itens.length > 0 && itens.every(isTiServiceItem);
+}
+
 /**
  * Máquina de status automatizada pós-aprovação do PagBank:
+ * - Se o pedido contiver EXCLUSIVAMENTE serviços de Formatação & TI,
+ *   o pedido permanece em "Pagamento Aprovado" (sem exigir upload de arte/PDF).
  * - Se ALGUM item exigir criação de arte ("Criação de Arte do Zero" ou taxa_arte > 0),
  *   o pedido entra em "Pago • Em Criação de Arte".
- * - Se TODOS os itens forem impressão direta ("Já tenho arte" / sem arte necessária),
- *   o pedido entra automaticamente em "Pago • Aguardando Envio de Arquivo/PDF".
+ * - Caso contrário (impressão direta), entra em "Pago • Aguardando Envio de Arquivo/PDF".
  */
 export function computeApprovedOrderStatus(
-  itens: Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte">[]
+  itens: Array<
+    Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte"> &
+      Partial<Pick<PedidoItemRecord, "product_id" | "nome">>
+  >
 ): OrderPaymentStatus {
+  if (
+    itens.length > 0 &&
+    itens.every((item) =>
+      isTiServiceItem({
+        product_id: item.product_id ?? "",
+        nome: item.nome ?? "",
+      })
+    )
+  ) {
+    return "Pagamento Aprovado";
+  }
+
   const requiresDesign = itens.some((item) => {
     const opt = (item.arte_opcao ?? "").toLowerCase();
     return opt.includes("cria") || opt === "create" || (item.taxa_arte ?? 0) > 0;
@@ -146,6 +184,13 @@ export function buildDirectPrintUploadWhatsAppMessage(params: {
 }): string {
   const base = `Olá, Alpha Gráfica! Meu pedido #${params.orderCode} (${params.itemsSummary}) já está PAGO. Segue o arquivo '${params.fileName}' enviado pelo site para impressão.`;
   return params.fileUrl ? `${base}\n📎 Link do arquivo: ${params.fileUrl}` : base;
+}
+
+export function buildTiOrderWhatsAppMessage(params: {
+  orderCode: string;
+  itemsSummary: string;
+}): string {
+  return `Olá, Alpha Gráfica! Meu pedido de Formatação & TI #${params.orderCode} (${params.itemsSummary}) já está PAGO. Gostaria de agendar a entrega do aparelho no Bairro Ancuri ou combinar o envio via Uber / 99 Moto.`;
 }
 
 export function maskBrazilianPhone(raw: string): string {

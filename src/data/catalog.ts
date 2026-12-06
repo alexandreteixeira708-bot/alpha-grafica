@@ -247,47 +247,6 @@ export const CATALOG_PRODUCTS: CatalogProduct[] = [
     image: "/src/assets/images/cat_legal_contracts_tech_1796420163308.jpg",
     imagePrompt: "Foto realista em close de um contrato impresso com caneta tinteiro e chaves sobre uma mesa elegante.",
   },
-  {
-    id: "formatacao-celular-android",
-    code: 11,
-    name: "Formatação de Celular Android",
-    category: "Contratos & Formatação",
-    subcategory: "Formatação & Assistência",
-    price: 50.0,
-    description: "Somente a formatação limpa do aparelho Android.",
-    requerArte: false,
-    keywords: ["formatacao", "celular", "android", "smartphone", "reset"],
-    image: "/src/assets/images/cat_digital_gov_services_1796420163284.jpg",
-    imagePrompt: "Foto realista de um smartphone Android passando por restauração de sistema na bancada técnica, tela limpa e brilhante.",
-  },
-  {
-    id: "formatacao-notebook-recentes",
-    code: 12,
-    name: "Formatação de Notebook (Modelos Recentes)",
-    category: "Contratos & Formatação",
-    subcategory: "Formatação & Assistência",
-    price: 60.0,
-    priceRangeNote: "Faixa de R$ 60,00 a R$ 80,00 conforme configuração",
-    description: "Instalação limpa do sistema operacional e drivers essenciais.",
-    requerArte: false,
-    keywords: ["formatacao", "notebook", "windows", "pc", "computador"],
-    image: "/src/assets/images/cat_legal_contracts_tech_1796420163308.jpg",
-    imagePrompt: "Foto realista de um notebook moderno ultrafino ligado na tela inicial limpa de sistema operacional recém-instalado.",
-  },
-  {
-    id: "formatacao-notebook-antigos",
-    code: 13,
-    name: "Formatação de Notebook (Modelos Antigos)",
-    category: "Contratos & Formatação",
-    subcategory: "Formatação & Assistência",
-    price: 90.0,
-    priceRangeNote: "Faixa de R$ 90,00 a R$ 130,00",
-    description: "Inclui análise técnica para indicar o melhor sistema operacional a ser instalado na máquina.",
-    requerArte: false,
-    keywords: ["formatacao", "notebook antigo", "analise tecnica", "sistema"],
-    image: "/src/assets/images/cat_legal_contracts_tech_1796420163308.jpg",
-    imagePrompt: "Foto realista de bancada de assistência técnica com notebook passando por otimização e diagnóstico de sistema.",
-  },
 
   // ===========================================================================
   // CATEGORIA 3: IMPRESSÕES, XEROX & FATURAS (requerArte: false)
@@ -918,6 +877,15 @@ export const CATALOG_PRODUCTS: CatalogProduct[] = [
 
 export type ArtworkChoice = "ready" | "create";
 
+export interface CustomCartServiceData {
+  serviceType: "ti_computador" | "ti_celular";
+  title: string;
+  categoryLabel: string;
+  unitPrice: number;
+  summaryLines: string[];
+  summaryText: string;
+}
+
 export interface CartItem {
   cartKey: string;
   productId: string;
@@ -925,6 +893,7 @@ export interface CartItem {
   artworkChoice: ArtworkChoice | null;
   selectedAddonIds: string[];
   giftBoxChoice?: GiftBoxChoice;
+  customService?: CustomCartServiceData;
 }
 
 export function getEffectiveUnitPrice(

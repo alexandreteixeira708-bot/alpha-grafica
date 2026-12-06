@@ -3,6 +3,7 @@ import {
   PedidoItemRecord,
   PedidoRecord,
   computeApprovedOrderStatus,
+  isTiOnlyOrder,
   normalizeOrderStatus,
   supabase,
 } from "../lib/supabase";
@@ -104,8 +105,22 @@ export function isSafeHttpsUrl(rawUrl?: string | null): boolean {
 }
 
 export function isDirectPrintOrder(
-  itens: Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte">[]
+  itens: Array<
+    Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte"> &
+      Partial<Pick<PedidoItemRecord, "product_id" | "nome">>
+  >
 ): boolean {
+  if (
+    itens.length > 0 &&
+    isTiOnlyOrder(
+      itens.map((i) => ({
+        product_id: i.product_id ?? "",
+        nome: i.nome ?? "",
+      }))
+    )
+  ) {
+    return false;
+  }
   return (
     computeApprovedOrderStatus(itens) ===
     "Pago • Aguardando Envio de Arquivo/PDF"
@@ -350,7 +365,10 @@ export async function criarCobrancaPagBank(
 export async function verificarStatusPagamentoPagBank(
   pedidoId: string,
   options?: {
-    itens?: Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte">[];
+    itens?: Array<
+      Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte"> &
+        Partial<Pick<PedidoItemRecord, "product_id" | "nome">>
+    >;
     pagbankOrderId?: string | null;
   }
 ): Promise<PagBankStatusVerificationResult> {
@@ -434,12 +452,13 @@ export async function verificarStatusPagamentoPagBank(
     };
   }
 
-  const resolvedItems: Pick<PedidoItemRecord, "arte_opcao" | "taxa_arte">[] =
+  const resolvedItems: PedidoItemRecord[] =
     Array.isArray(orderRow.itens)
       ? (orderRow.itens as PedidoItemRecord[])
-      : options?.itens ?? [];
+      : ((options?.itens ?? []) as PedidoItemRecord[]);
 
-  const directPrint = isDirectPrintOrder(resolvedItems);
+  const tiOnly = isTiOnlyOrder(resolvedItems);
+  const directPrint = !tiOnly && isDirectPrintOrder(resolvedItems);
   const nextWorkflowStatus = computeApprovedOrderStatus(resolvedItems);
   const currentNormalized = normalizeOrderStatus(
     orderRow.status_pagamento as string
@@ -703,5 +722,111 @@ export async function markOrderNoReferences(orderId: string): Promise<void> {
     }
   } catch {
     // Non-blocking best-effort sync
+  }
+}
+
+/**
+ * Salva as especificações (briefing) da criação de arte no pedido e dispara
+ * `notificar-whatsapp-dono` com `tipo: 'BRIEFING_ARTE'` para o Telegram do administrador.
+ */
+export async function enviarBriefingArtePedido(
+  orderId: string,
+  briefingTexto: string,
+  options?: {
+    linkArquivo?: string | null;
+    fallbackPedido?: Partial<PedidoRecord>;
+  }
+): Promise<void> {
+  if (!orderId) {
+    throw new Error("Pedido inválido para envio das especificações.");
+  }
+
+  const cleanBriefing = briefingTexto.trim().slice(0, 2000);
+  if (cleanBriefing.length < 10) {
+    throw new Error(
+      "Descreva sua arte com pelo menos 10 caracteres para que nossa equipe entenda os detalhes."
+    );
+  }
+
+  const safeLink = isSafeHttpsUrl(options?.linkArquivo)
+    ? (options?.linkArquivo as string).trim()
+    : null;
+
+  let resolvedPedido: Partial<PedidoRecord> = {
+    id: orderId,
+    ...(options?.fallbackPedido ?? {}),
+    ...(safeLink ? { arquivo_url: safeLink } : {}),
+  };
+
+  try {
+    const { data: existing } = await supabase
+      .from("pedidos")
+      .select("*")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    const existingRow =
+      existing && typeof existing === "object"
+        ? (existing as PedidoRecord)
+        : null;
+
+    const currentObs =
+      typeof existingRow?.observacoes === "string"
+        ? existingRow.observacoes
+        : typeof resolvedPedido.observacoes === "string"
+          ? resolvedPedido.observacoes
+          : "";
+
+    const briefingEntry = `Briefing da Arte: ${cleanBriefing}`;
+    const nextObs = currentObs
+      ? `${currentObs} | ${briefingEntry}`
+      : briefingEntry;
+
+    const updatePayload: Record<string, unknown> = {
+      observacoes: nextObs,
+    };
+    if (safeLink) {
+      updatePayload.arquivo_url = safeLink;
+    }
+
+    const { error: updateError } = await supabase
+      .from("pedidos")
+      .update(updatePayload)
+      .eq("id", orderId);
+
+    if (updateError) {
+      throw new Error(
+        `Não foi possível salvar as especificações no pedido (${updateError.message}).`
+      );
+    }
+
+    resolvedPedido = {
+      ...(existingRow ?? resolvedPedido),
+      observacoes: nextObs,
+      ...(safeLink ? { arquivo_url: safeLink } : {}),
+    };
+  } catch (err: unknown) {
+    if (err instanceof Error) throw err;
+    throw new Error("Não foi possível salvar as especificações da arte.");
+  }
+
+  saveOrderLocalMeta(orderId, {
+    briefingSubmittedText: cleanBriefing,
+  });
+
+  const { error: fnError } = await supabase.functions.invoke(
+    "notificar-whatsapp-dono",
+    {
+      body: {
+        tipo: "BRIEFING_ARTE",
+        pedido: resolvedPedido,
+        briefing_arte: cleanBriefing,
+        link_arquivo: safeLink,
+      },
+    }
+  );
+
+  if (fnError) {
+    console.error("Erro ao notificar briefing de arte no Telegram:", fnError);
   }
 }

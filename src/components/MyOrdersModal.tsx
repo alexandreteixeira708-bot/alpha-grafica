@@ -16,11 +16,15 @@ import {
   FileText,
   Lock,
   RotateCcw,
+  Laptop,
+  MapPin,
 } from "lucide-react";
 import { formatBRL, buildWhatsAppUrl } from "../data/catalog";
 import {
   PedidoRecord,
+  buildTiOrderWhatsAppMessage,
   computeApprovedOrderStatus,
+  isTiOnlyOrder,
   normalizeOrderStatus,
   summarizeOrderItems,
   supabase,
@@ -241,13 +245,17 @@ export function MyOrdersModal({
           );
           const nextNorm = normalizeOrderStatus(updatedRow.status_pagamento);
           const matchedOrder = orders.find((o) => o.id === updatedRow.id);
+          const matchedItems =
+            matchedOrder && Array.isArray(matchedOrder.itens)
+              ? matchedOrder.itens
+              : [];
           if (
             matchedOrder &&
+            !isTiOnlyOrder(matchedItems) &&
             (nextNorm === "Pago • Aguardando Envio de Arquivo/PDF" ||
               (nextNorm === "Pagamento Aprovado" &&
-                computeApprovedOrderStatus(
-                  Array.isArray(matchedOrder.itens) ? matchedOrder.itens : []
-                ) === "Pago • Aguardando Envio de Arquivo/PDF")) &&
+                computeApprovedOrderStatus(matchedItems) ===
+                  "Pago • Aguardando Envio de Arquivo/PDF")) &&
             !uploadModalOrder
           ) {
             setUploadModalOrder({ ...matchedOrder, ...updatedRow });
@@ -335,6 +343,7 @@ export function MyOrdersModal({
       const status = normalizeOrderStatus(o.status_pagamento);
       const meta = orderMetaMap[o.id];
       const items = Array.isArray(o.itens) ? o.itens : [];
+      if (isTiOnlyOrder(items)) return false;
       const isDirectPrintApproved =
         status === "Pago • Aguardando Envio de Arquivo/PDF" ||
         (status === "Pagamento Aprovado" &&
@@ -398,7 +407,10 @@ export function MyOrdersModal({
         prev.map((o) => (o.id === order.id ? updatedOrder : o))
       );
 
-      if (nextStatus === "Pago • Aguardando Envio de Arquivo/PDF") {
+      if (
+        !isTiOnlyOrder(items) &&
+        nextStatus === "Pago • Aguardando Envio de Arquivo/PDF"
+      ) {
         setUploadModalOrder(updatedOrder);
       }
     } finally {
@@ -624,17 +636,25 @@ export function MyOrdersModal({
                     : null;
                   const msRemaining =
                     pixExpiresMs !== null ? Math.max(0, pixExpiresMs - nowMs) : null;
+                  const isTiOnly = isTiOnlyOrder(items);
+                  const isTiPaid =
+                    isTiOnly &&
+                    normalizedStatus !== "Aguardando Pagamento" &&
+                    normalizedStatus !== "Expirado" &&
+                    normalizedStatus !== "Concluído";
                   const isAwaitingUpload =
-                    normalizedStatus ===
+                    !isTiOnly &&
+                    (normalizedStatus ===
                       "Pago • Aguardando Envio de Arquivo/PDF" ||
-                    (normalizedStatus === "Pagamento Aprovado" &&
-                      computeApprovedOrderStatus(items) ===
-                        "Pago • Aguardando Envio de Arquivo/PDF");
+                      (normalizedStatus === "Pagamento Aprovado" &&
+                        computeApprovedOrderStatus(items) ===
+                          "Pago • Aguardando Envio de Arquivo/PDF"));
                   const isCreateArtworkOrder =
-                    normalizedStatus === "Pago • Em Criação de Arte" ||
-                    (normalizedStatus === "Pagamento Aprovado" &&
-                      computeApprovedOrderStatus(items) ===
-                        "Pago • Em Criação de Arte");
+                    !isTiOnly &&
+                    (normalizedStatus === "Pago • Em Criação de Arte" ||
+                      (normalizedStatus === "Pagamento Aprovado" &&
+                        computeApprovedOrderStatus(items) ===
+                          "Pago • Em Criação de Arte"));
 
                   return (
                     <article
@@ -663,7 +683,11 @@ export function MyOrdersModal({
 
                       {/* Visual Workflow Tracker */}
                       <div className="rounded-xl bg-[#F4F6FA] border border-[#0A1145]/8 p-3">
-                        <OrderStatusProgress status={normalizedStatus} compact />
+                        <OrderStatusProgress
+                          status={normalizedStatus}
+                          compact
+                          isTiOnly={isTiOnly}
+                        />
                       </div>
 
                       {/* Pix Pending Timer & Actions */}
@@ -719,29 +743,62 @@ export function MyOrdersModal({
                         </div>
                       )}
 
-                      {/* Mandatory File Upload / Artwork Reference Banner */}
+                      {/* TI-Only Post-Payment Scheduling Banner (No file upload required) */}
+                      {isTiPaid && (
+                        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="text-xs space-y-1 min-w-0 text-emerald-950">
+                            <p className="font-extrabold flex items-center gap-1.5 text-emerald-900">
+                              <Laptop className="w-4 h-4 text-emerald-700 shrink-0" />
+                              <span>
+                                Pedido confirmado! Não precisa enviar arquivo no site.
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-emerald-900/85 leading-relaxed">
+                              Para iniciar sua formatação, combine pelo WhatsApp a entrega do aparelho na loja (<strong>Bairro Ancuri — Rua Flor de Santana, 1016</strong>) ou envie via <strong>Uber / 99 Moto</strong> informando o número do pedido <strong>#{code}</strong>.
+                            </p>
+                          </div>
+                          <a
+                            href={buildWhatsAppUrl(
+                              buildTiOrderWhatsAppMessage({
+                                orderCode: code,
+                                itemsSummary: summarizeOrderItems(items),
+                              })
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="shrink-0 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2 transition-colors"
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                            <span>Combinar Entrega</span>
+                          </a>
+                        </div>
+                      )}
+
+                      {/* Mandatory File Upload / Art Creation Briefing Banner */}
                       {(isAwaitingUpload || isCreateArtworkOrder) && (
                         <div className="rounded-xl bg-[#F25C05]/[0.07] border border-[#F25C05]/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="text-xs space-y-0.5 min-w-0">
                             <p className="font-extrabold text-[#0A1145] flex items-center gap-1.5">
                               <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
                               <span>
-                                {order.arquivo_nome || meta?.uploadedFileName
-                                  ? `Arquivo enviado: ${order.arquivo_nome || meta?.uploadedFileName}`
-                                  : isCreateArtworkOrder
-                                    ? meta?.noReferencesAcknowledged
-                                      ? "Sem referências — equipe entrará em contato"
-                                      : "Enviar fotos/referências para criação da arte"
+                                {isCreateArtworkOrder
+                                  ? meta?.briefingSubmittedText
+                                    ? "Especificações da arte enviadas!"
+                                    : "Descreva como deseja sua arte *"
+                                  : order.arquivo_nome || meta?.uploadedFileName
+                                    ? `Arquivo enviado: ${order.arquivo_nome || meta?.uploadedFileName}`
                                     : "Envio obrigatório de arquivo para produção"}
                               </span>
                             </p>
                             <p className="text-[11px] text-[#0A1145]/75">
-                              {order.arquivo_url
-                                ? "Arquivo salvo na nuvem e enviado automaticamente para nossa equipe."
-                                : meta?.uploadedFileSize
-                                  ? `Arquivo (${formatFileSize(meta.uploadedFileSize)}) vinculado ao pedido.`
-                                  : isCreateArtworkOrder
-                                    ? "Você pode anexar imagens/referências ou confirmar que não possui referências."
+                              {isCreateArtworkOrder
+                                ? meta?.briefingSubmittedText
+                                  ? "Nossa equipe já recebeu os detalhes da sua arte."
+                                  : "Informe o texto, cores e detalhes da sua arte e anexe uma foto/referência se desejar."
+                                : order.arquivo_url
+                                  ? "Arquivo salvo na nuvem e enviado automaticamente para nossa equipe."
+                                  : meta?.uploadedFileSize
+                                    ? `Arquivo (${formatFileSize(meta.uploadedFileSize)}) vinculado ao pedido.`
                                     : "Seu pedido só entra em produção após o envio do arquivo (PDF, PNG, JPG, ZIP, CDR ou AI)."}
                             </p>
                           </div>
@@ -752,10 +809,12 @@ export function MyOrdersModal({
                           >
                             <UploadCloud className="w-3.5 h-3.5" />
                             <span>
-                              {order.arquivo_nome || meta?.uploadedFileName
-                                ? "Trocar Arquivo"
-                                : isCreateArtworkOrder
-                                  ? "Enviar Referência"
+                              {isCreateArtworkOrder
+                                ? meta?.briefingSubmittedText
+                                  ? "Ver / Editar Especificações"
+                                  : "Enviar Especificações da Arte"
+                                : order.arquivo_nome || meta?.uploadedFileName
+                                  ? "Trocar Arquivo"
                                   : "Enviar Arquivo"}
                             </span>
                           </button>
@@ -763,20 +822,28 @@ export function MyOrdersModal({
                       )}
 
                       {/* Order Items */}
-                      <ul className="space-y-1 text-xs text-[#0A1145]/85">
+                      <ul className="space-y-1.5 text-xs text-[#0A1145]/85">
                         {items.map((it, idx) => (
-                          <li key={idx} className="flex justify-between gap-2">
-                            <span>
-                              <strong>{it.quantidade}x</strong> {it.nome}
-                              {it.arte_opcao ? ` (${it.arte_opcao})` : ""}
-                              {it.caixinha ? ` · Caixinha: ${it.caixinha}` : ""}
-                              {it.observacao_item
-                                ? ` · ${it.observacao_item}`
-                                : ""}
-                            </span>
-                            <span className="font-bold tabular-nums shrink-0">
-                              {formatBRL(it.subtotal)}
-                            </span>
+                          <li key={idx} className="space-y-0.5">
+                            <div className="flex justify-between gap-2">
+                              <span>
+                                <strong>{it.quantidade}x</strong> {it.nome}
+                                {it.arte_opcao ? ` (${it.arte_opcao})` : ""}
+                                {it.caixinha ? ` · Caixinha: ${it.caixinha}` : ""}
+                                {it.observacao_item
+                                  ? ` · ${it.observacao_item}`
+                                  : ""}
+                              </span>
+                              <span className="font-bold tabular-nums shrink-0">
+                                {formatBRL(it.subtotal)}
+                              </span>
+                            </div>
+                            {Array.isArray(it.adicionais) &&
+                              it.adicionais.length > 0 && (
+                                <p className="text-[11px] text-[#0A1145]/65 pl-3">
+                                  {it.adicionais.join(" · ")}
+                                </p>
+                              )}
                           </li>
                         ))}
                       </ul>

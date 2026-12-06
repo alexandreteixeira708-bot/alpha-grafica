@@ -25,10 +25,13 @@ import {
   UploadCloud,
   FileText,
   ExternalLink,
+  Laptop,
+  MapPin,
 } from "lucide-react";
 import {
   CATALOG_PRODUCTS,
   CartItem,
+  CatalogProduct,
   buildWhatsAppUrl,
   calculateCartItemTotals,
   formatBRL,
@@ -38,7 +41,10 @@ import {
   OrderPaymentStatus,
   PedidoItemRecord,
   PedidoRecord,
+  buildTiOrderWhatsAppMessage,
   computeApprovedOrderStatus,
+  isTiOnlyOrder,
+  isTiServiceItem,
   maskBrazilianPhone,
   summarizeOrderItems,
   supabase,
@@ -66,9 +72,9 @@ import {
 import {
   CreatePagBankChargePedidoPayload,
   criarCobrancaPagBank,
+  enviarBriefingArtePedido,
   isSafeHttpOrDataImageUrl,
   isSafeHttpsUrl,
-  markOrderNoReferences,
   notificarArquivoEnviadoDono,
   uploadArquivoClienteStorage,
   verificarStatusPagamentoPagBank,
@@ -218,6 +224,7 @@ export function CartDrawer({
   const [confirmedRequiresUpload, setConfirmedRequiresUpload] = useState(false);
   const [confirmedNeedsArtCreation, setConfirmedNeedsArtCreation] =
     useState(false);
+  const [confirmedIsTiOnly, setConfirmedIsTiOnly] = useState(false);
   const [confirmedOrderSnapshot, setConfirmedOrderSnapshot] =
     useState<Partial<PedidoRecord> | null>(null);
   const [confirmedItemsSummary, setConfirmedItemsSummary] = useState("");
@@ -236,8 +243,10 @@ export function CartDrawer({
     null
   );
   const [inlineUploadSuccess, setInlineUploadSuccess] = useState(false);
-  const [inlineNoReferencesConfirmed, setInlineNoReferencesConfirmed] =
-    useState(false);
+  const [inlineBriefingText, setInlineBriefingText] = useState("");
+  const [inlineBriefingSuccess, setInlineBriefingSuccess] = useState(false);
+  const [inlineBriefingSubmittedText, setInlineBriefingSubmittedText] =
+    useState("");
 
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const inlineFileInputRef = useRef<HTMLInputElement>(null);
@@ -275,6 +284,7 @@ export function CartDrawer({
     setConfirmedStatus("Aguardando Pagamento");
     setConfirmedRequiresUpload(false);
     setConfirmedNeedsArtCreation(false);
+    setConfirmedIsTiOnly(false);
     setConfirmedOrderSnapshot(null);
     setConfirmedItemsSummary("");
     setConfirmedTotal(0);
@@ -284,7 +294,9 @@ export function CartDrawer({
     setInlineUploading(false);
     setInlineUploadError(null);
     setInlineUploadSuccess(false);
-    setInlineNoReferencesConfirmed(false);
+    setInlineBriefingText("");
+    setInlineBriefingSuccess(false);
+    setInlineBriefingSubmittedText("");
   };
 
   // Isolate checkout & card state whenever user logs out or switches account
@@ -434,8 +446,22 @@ export function CartDrawer({
       requiresUploadFlag?: boolean
     ) => {
       if (cancelled) return;
-      const nextStatus = rawNextStatus as OrderPaymentStatus;
+      const snapshotItems = Array.isArray(confirmedOrderSnapshot?.itens)
+        ? confirmedOrderSnapshot.itens
+        : [];
+      const tiOnly = confirmedIsTiOnly || isTiOnlyOrder(snapshotItems);
+      const nextStatus = (
+        tiOnly && rawNextStatus === "Pago • Aguardando Envio de Arquivo/PDF"
+          ? "Pagamento Aprovado"
+          : rawNextStatus
+      ) as OrderPaymentStatus;
       setConfirmedStatus(nextStatus);
+      if (tiOnly) {
+        setConfirmedIsTiOnly(true);
+        setConfirmedRequiresUpload(false);
+        setConfirmedNeedsArtCreation(false);
+        return;
+      }
       const shouldRequireUpload =
         requiresUploadFlag === true ||
         nextStatus === "Pago • Aguardando Envio de Arquivo/PDF" ||
@@ -516,13 +542,61 @@ export function CartDrawer({
     () =>
       cart
         .map((item) => {
+          if (item.customService) {
+            const cs = item.customService;
+            const syntheticProduct: CatalogProduct = {
+              id: item.productId,
+              code: 99,
+              name: cs.title,
+              category: "Contratos & Formatação",
+              subcategory: cs.categoryLabel,
+              price: cs.unitPrice,
+              description: cs.summaryText,
+              requerArte: false,
+              keywords: ["formatacao", "ti"],
+              image: "",
+              imagePrompt: "",
+            };
+            const lineTotal = cs.unitPrice * item.quantity;
+            return {
+              item,
+              product: syntheticProduct,
+              customLines: cs.summaryLines,
+              totals: {
+                unitPrice: cs.unitPrice,
+                bulkApplied: false,
+                baseSubtotal: lineTotal,
+                selectedAddons: [],
+                addonsTotal: 0,
+                giftBoxOption: null,
+                giftBoxTotal: 0,
+                hasVariableAddon: false,
+                artworkFee: 0,
+                lineTotal,
+              },
+            };
+          }
           const product = CATALOG_PRODUCTS.find((p) => p.id === item.productId);
           if (!product) return null;
           const totals = calculateCartItemTotals(product, item);
-          return { item, product, totals };
+          return {
+            item,
+            product,
+            customLines: null as string[] | null,
+            totals,
+          };
         })
         .filter((row): row is NonNullable<typeof row> => row !== null),
     [cart]
+  );
+
+  const isTiOnlyCart = useMemo(
+    () =>
+      resolvedRows.length > 0 &&
+      resolvedRows.every((r) =>
+        isTiServiceItem({ product_id: r.product.id, nome: r.product.name })
+      ),
+    [resolvedRows]
   );
 
   const totalItems = resolvedRows.reduce((acc, r) => acc + r.item.quantity, 0);
@@ -658,12 +732,30 @@ export function CartDrawer({
     if (!confirmedOrderId) return;
     setCheckingPagBank(true);
     try {
-      const result = await verificarStatusPagamentoPagBank(confirmedOrderId);
+      const result = await verificarStatusPagamentoPagBank(confirmedOrderId, {
+        itens: confirmedOrderSnapshot?.itens,
+        pagbankOrderId: confirmedPagBankOrderId,
+      });
       if (result.state === "PAID") {
-        setConfirmedStatus(result.statusPagamento);
-        setConfirmedRequiresUpload(result.requiresFileUpload);
-        if (result.statusPagamento === "Pago • Em Criação de Arte") {
-          setConfirmedNeedsArtCreation(true);
+        const snapshotItems = Array.isArray(confirmedOrderSnapshot?.itens)
+          ? confirmedOrderSnapshot.itens
+          : [];
+        const tiOnly = confirmedIsTiOnly || isTiOnlyOrder(snapshotItems);
+        setConfirmedStatus(
+          tiOnly &&
+            result.statusPagamento === "Pago • Aguardando Envio de Arquivo/PDF"
+            ? "Pagamento Aprovado"
+            : result.statusPagamento
+        );
+        if (tiOnly) {
+          setConfirmedIsTiOnly(true);
+          setConfirmedRequiresUpload(false);
+          setConfirmedNeedsArtCreation(false);
+        } else {
+          setConfirmedRequiresUpload(result.requiresFileUpload);
+          if (result.statusPagamento === "Pago • Em Criação de Arte") {
+            setConfirmedNeedsArtCreation(true);
+          }
         }
       } else if (result.state === "EXPIRED") {
         setConfirmedStatus("Expirado");
@@ -691,7 +783,6 @@ export function CartDrawer({
     }
 
     setInlineSelectedFile(file);
-    setInlineNoReferencesConfirmed(false);
   };
 
   const handleInlineSendFile = async () => {
@@ -708,7 +799,6 @@ export function CartDrawer({
       setConfirmedUploadedFileName(uploaded.arquivoNome);
       setInlineSelectedFile(null);
       setInlineUploadSuccess(true);
-      setInlineNoReferencesConfirmed(false);
 
       await notificarArquivoEnviadoDono(
         confirmedOrderId,
@@ -726,11 +816,51 @@ export function CartDrawer({
     }
   };
 
-  const handleNoReferencesClick = async () => {
-    if (!confirmedOrderId) return;
+  const handleInlineSendBriefing = async () => {
+    if (!confirmedOrderId || inlineUploading) return;
+    const cleanText = inlineBriefingText.trim();
+    if (cleanText.length < 10) {
+      setInlineUploadError(
+        "Digite os detalhes da sua arte com pelo menos 10 caracteres."
+      );
+      return;
+    }
+
+    setInlineUploading(true);
     setInlineUploadError(null);
-    setInlineNoReferencesConfirmed(true);
-    await markOrderNoReferences(confirmedOrderId);
+
+    try {
+      let optionalLink: string | null = isSafeHttpsUrl(confirmedUploadedFileUrl)
+        ? confirmedUploadedFileUrl
+        : null;
+
+      if (inlineSelectedFile) {
+        const uploaded = await uploadArquivoClienteStorage(
+          confirmedOrderId,
+          inlineSelectedFile
+        );
+        optionalLink = uploaded.arquivoUrl;
+        setConfirmedUploadedFileUrl(uploaded.arquivoUrl);
+        setConfirmedUploadedFileName(uploaded.arquivoNome);
+        setInlineSelectedFile(null);
+      }
+
+      await enviarBriefingArtePedido(confirmedOrderId, cleanText, {
+        linkArquivo: optionalLink,
+        fallbackPedido: confirmedOrderSnapshot ?? undefined,
+      });
+
+      setInlineBriefingSubmittedText(cleanText);
+      setInlineBriefingSuccess(true);
+    } catch (err: unknown) {
+      setInlineUploadError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível enviar as especificações da arte. Tente novamente."
+      );
+    } finally {
+      setInlineUploading(false);
+    }
   };
 
   const handleConfirmOrder = async () => {
@@ -856,7 +986,7 @@ export function CartDrawer({
 
     try {
       const itensPayload: PedidoItemRecord[] = resolvedRows.map(
-        ({ item, product, totals }) => {
+        ({ item, product, customLines, totals }) => {
           const giftBoxSummary = totals.giftBoxOption
             ? `${totals.giftBoxOption.label} (${
                 totals.giftBoxOption.unitPrice > 0
@@ -864,6 +994,19 @@ export function CartDrawer({
                   : "+ R$ 0,00"
               })`
             : null;
+
+          const itemNotes = item.customService
+            ? item.customService.summaryText
+            : [
+                product.includesStand ? "Acompanha suporte/pezinhos" : "",
+                product.cartItemNote ?? "",
+              ]
+                .filter(Boolean)
+                .join(" | ") || null;
+
+          const itemAdicionais = item.customService
+            ? customLines ?? []
+            : totals.selectedAddons.map((a) => a.label);
 
           return {
             product_id: product.id,
@@ -879,14 +1022,8 @@ export function CartDrawer({
             taxa_arte: totals.artworkFee,
             caixinha: giftBoxSummary,
             taxa_caixinha: totals.giftBoxTotal,
-            observacao_item:
-              [
-                product.includesStand ? "Acompanha suporte/pezinhos" : "",
-                product.cartItemNote ?? "",
-              ]
-                .filter(Boolean)
-                .join(" | ") || null,
-            adicionais: totals.selectedAddons.map((a) => a.label),
+            observacao_item: itemNotes,
+            adicionais: itemAdicionais,
             subtotal: totals.lineTotal,
           };
         }
@@ -1102,13 +1239,18 @@ export function CartDrawer({
 
       lines.push("", "🛒 *Itens do Pedido:*");
 
-      resolvedRows.forEach(({ item, product, totals }, idx) => {
+      resolvedRows.forEach(({ item, product, customLines, totals }, idx) => {
         lines.push(`${idx + 1}. *${item.quantity}x ${product.name}*`);
         lines.push(
           `   • Unitário: ${formatBRL(totals.unitPrice)}${
             totals.bulkApplied ? " _(desconto atacado aplicado)_" : ""
           }`
         );
+        if (customLines && customLines.length > 0) {
+          customLines.forEach((line) => {
+            lines.push(`   • ${line}`);
+          });
+        }
         if (product.requerArte) {
           lines.push(
             `   • Arte: ${
@@ -1121,7 +1263,7 @@ export function CartDrawer({
         if (product.includesStand) {
           lines.push("   • Incluso: Acompanha suporte/pezinhos");
         }
-        if (product.cartItemNote) {
+        if (product.cartItemNote && !item.customService) {
           lines.push(`   • Detalhes: ${product.cartItemNote}`);
         }
         if (totals.giftBoxOption) {
@@ -1147,6 +1289,8 @@ export function CartDrawer({
         lines.push(`   • Subtotal: *${formatBRL(totals.lineTotal)}*`);
       });
 
+      const tiOnlyOrder = isTiOnlyOrder(itensPayload);
+
       lines.push(
         "",
         `💳 *Forma de Pagamento:* ${formaPagamentoLabel}`,
@@ -1154,7 +1298,13 @@ export function CartDrawer({
         `💰 *Valor Total:* *${formatBRL(finalAmount)}*`
       );
 
-      if (statusPagamentoFinal === "Pago • Aguardando Envio de Arquivo/PDF") {
+      if (tiOnlyOrder && statusPagamentoFinal === "Pagamento Aprovado") {
+        lines.push(
+          "💻 _Pagamento aprovado! Aguardo agendamento para entrega do aparelho no Bairro Ancuri ou envio via Uber / 99 Moto._"
+        );
+      } else if (
+        statusPagamentoFinal === "Pago • Aguardando Envio de Arquivo/PDF"
+      ) {
         lines.push("📎 _Vou anexar e enviar o arquivo pronto pelo site._");
       } else if (statusPagamentoFinal === "Pago • Em Criação de Arte") {
         lines.push(
@@ -1173,7 +1323,7 @@ export function CartDrawer({
       const waUrl = buildWhatsAppUrl(lines.join("\n"));
       const approvedTargetStatus = computeApprovedOrderStatus(itensPayload);
       const needsArtCreation =
-        approvedTargetStatus === "Pago • Em Criação de Arte";
+        !tiOnlyOrder && approvedTargetStatus === "Pago • Em Criação de Arte";
 
       setConfirmedOrderId(orderId);
       setConfirmedPagBankOrderId(pagbankOrderId);
@@ -1183,7 +1333,8 @@ export function CartDrawer({
       setConfirmedWaUrl(waUrl);
       setConfirmedPaymentLabel(formaPagamentoLabel);
       setConfirmedStatus(statusPagamentoFinal);
-      setConfirmedRequiresUpload(!needsArtCreation);
+      setConfirmedIsTiOnly(tiOnlyOrder);
+      setConfirmedRequiresUpload(!tiOnlyOrder && !needsArtCreation);
       setConfirmedNeedsArtCreation(needsArtCreation);
       setConfirmedOrderSnapshot({
         id: orderId,
@@ -1206,7 +1357,9 @@ export function CartDrawer({
       setInlineUploading(false);
       setInlineUploadError(null);
       setInlineUploadSuccess(false);
-      setInlineNoReferencesConfirmed(false);
+      setInlineBriefingText("");
+      setInlineBriefingSuccess(false);
+      setInlineBriefingSubmittedText("");
       onClearCart();
       setStep("confirmed");
     } catch {
@@ -1329,7 +1482,7 @@ export function CartDrawer({
                   </a>
                 </div>
               ) : (
-                resolvedRows.map(({ item, product, totals }) => (
+                resolvedRows.map(({ item, product, customLines, totals }) => (
                   <div
                     key={item.cartKey}
                     className="rounded-2xl bg-white border border-[#0A1145]/10 p-4 shadow-sm space-y-3"
@@ -1337,7 +1490,9 @@ export function CartDrawer({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-[#F25C05]">
-                          {product.category}
+                          {item.customService
+                            ? item.customService.categoryLabel
+                            : product.category}
                         </span>
                         <h3 className="font-bold text-sm text-[#0A1145] leading-snug mt-0.5">
                           {product.name}
@@ -1402,10 +1557,20 @@ export function CartDrawer({
                       </div>
                     )}
 
-                    {product.cartItemNote && (
-                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-                        ✓ {product.cartItemNote}
-                      </div>
+                    {customLines && customLines.length > 0 ? (
+                      <ul className="rounded-xl bg-[#F4F6FA] border border-[#0A1145]/10 px-3 py-2.5 space-y-1 text-[11px] text-[#0A1145]/85">
+                        {customLines.map((line, i) => (
+                          <li key={i} className="leading-snug">
+                            • {line}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      product.cartItemNote && (
+                        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                          ✓ {product.cartItemNote}
+                        </div>
+                      )
                     )}
 
                     {totals.giftBoxOption && (
@@ -1508,10 +1673,21 @@ export function CartDrawer({
                 </div>
 
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-semibold text-emerald-900 flex items-start gap-2">
-                  <UploadCloud className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
-                  <span>
-                    Após a confirmação do pagamento, o campo para anexar seu arquivo PDF/imagem abre automaticamente na tela.
-                  </span>
+                  {isTiOnlyCart ? (
+                    <>
+                      <Laptop className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <span>
+                        Após a confirmação do pagamento, você receberá as instruções para entrega do aparelho no Bairro Ancuri ou envio via Uber / 99 Moto.
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <UploadCloud className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <span>
+                        Após a confirmação do pagamento, o campo para anexar seu arquivo PDF/imagem abre automaticamente na tela.
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {hasVariableNotes && (
@@ -1643,7 +1819,7 @@ export function CartDrawer({
                 </div>
 
                 <ul className="divide-y divide-[#0A1145]/8 text-xs">
-                  {resolvedRows.map(({ item, product, totals }) => (
+                  {resolvedRows.map(({ item, product, customLines, totals }) => (
                     <li key={item.cartKey} className="py-2 space-y-0.5">
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-bold text-[#0A1145]">
@@ -1653,6 +1829,13 @@ export function CartDrawer({
                           {formatBRL(totals.lineTotal)}
                         </span>
                       </div>
+                      {customLines && customLines.length > 0 && (
+                        <ul className="space-y-0.5 pt-0.5 text-[11px] text-[#0A1145]/75">
+                          {customLines.map((line, idx) => (
+                            <li key={idx}>• {line}</li>
+                          ))}
+                        </ul>
+                      )}
                       {product.requerArte && (
                         <p className="text-[11px] text-[#0A1145]/70">
                           Arte:{" "}
@@ -1666,7 +1849,7 @@ export function CartDrawer({
                           ✓ Acompanha suporte/pezinhos
                         </p>
                       )}
-                      {product.cartItemNote && (
+                      {product.cartItemNote && !item.customService && (
                         <p className="text-[11px] font-semibold text-emerald-700">
                           ✓ {product.cartItemNote}
                         </p>
@@ -2421,15 +2604,71 @@ export function CartDrawer({
                 </div>
               )}
 
-            {/* CAIXA OBRIGATÓRIA DE UPLOAD PÓS-PAGAMENTO (DIRETO NA TELA) */}
-            {confirmedIsPaid && (
-              <div
-                className={`w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3 shadow-md border-2 ${
-                  confirmedNeedsArtCreation
-                    ? "border-[#0A1145]/25"
-                    : "border-[#F25C05]/50"
-                }`}
-              >
+            {/* CAIXA PÓS-PAGAMENTO: TI EXCLUSIVO vs ARTE PRONTA vs CRIAÇÃO DO ZERO */}
+            {confirmedIsPaid &&
+              (confirmedIsTiOnly ||
+              isTiOnlyOrder(confirmedOrderSnapshot?.itens ?? []) ? (
+                <div className="w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3 shadow-md border-2 border-emerald-500/50">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <Laptop className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                        Formatação & TI Confirmada
+                      </span>
+                      <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
+                        Agende a entrega ou envio do seu aparelho
+                      </h4>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-[#0A1145]/85 leading-relaxed bg-[#F4F6FA] rounded-xl px-3.5 py-3 border border-[#0A1145]/10">
+                    Seu pagamento foi aprovado! Para realizar o serviço do{" "}
+                    <strong className="text-[#0A1145]">
+                      Pedido #{confirmedOrderCode}
+                    </strong>
+                    , agende a entrega do aparelho em nossa unidade no{" "}
+                    <strong className="text-[#0A1145]">Bairro Ancuri</strong>{" "}
+                    (Rua Flor de Santana, 1016) ou o envio via{" "}
+                    <strong className="text-[#0A1145]">Uber / 99 Moto</strong>{" "}
+                    informando o número do pedido.
+                  </p>
+
+                  <div className="flex items-start gap-2 text-[11px] text-[#0A1145]/75 px-1">
+                    <MapPin className="w-3.5 h-3.5 text-[#F25C05] shrink-0 mt-0.5" />
+                    <span>
+                      Informe o código <strong>#{confirmedOrderCode}</strong> ao falar com nossa equipe técnica.
+                    </span>
+                  </div>
+
+                  <a
+                    href={buildWhatsAppUrl(
+                      buildTiOrderWhatsAppMessage({
+                        orderCode: confirmedOrderCode,
+                        itemsSummary: confirmedItemsSummary,
+                      })
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>Agendar Entrega / Envio no WhatsApp</span>
+                  </a>
+
+                  <p className="text-[10px] text-[#0A1145]/55 truncate">
+                    Serviços: {confirmedItemsSummary}
+                  </p>
+                </div>
+              ) : (
+                <div
+                  className={`w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3 shadow-md border-2 ${
+                    confirmedNeedsArtCreation
+                      ? "border-[#0A1145]/25"
+                      : "border-[#F25C05]/50"
+                  }`}
+                >
                 <input
                   ref={inlineFileInputRef}
                   type="file"
@@ -2449,7 +2688,11 @@ export function CartDrawer({
                         : "bg-[#F25C05] text-white"
                     }`}
                   >
-                    <UploadCloud className="w-5 h-5" />
+                    {confirmedNeedsArtCreation ? (
+                      <Sparkles className="w-5 h-5" />
+                    ) : (
+                      <UploadCloud className="w-5 h-5" />
+                    )}
                   </div>
                   <div className="min-w-0">
                     <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#F25C05]">
@@ -2459,151 +2702,253 @@ export function CartDrawer({
                     </span>
                     <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
                       {confirmedNeedsArtCreation
-                        ? "Envie fotos ou referências (opcional)"
+                        ? "Descreva os detalhes da sua arte"
                         : "Anexe sua arte para iniciar a impressão"}
                     </h4>
                   </div>
                 </div>
 
-                <p className="text-xs text-[#0A1145]/80 leading-relaxed bg-[#F4F6FA] rounded-xl px-3 py-2 border border-[#0A1145]/10">
-                  {confirmedNeedsArtCreation
-                    ? "Envie imagens, logotipo ou referências visuais para nossa equipe criar sua arte, ou confirme abaixo se preferir aguardar nosso contato."
-                    : "Atenção: seu pedido só entra em produção após o envio do arquivo final (.PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI)."}
-                </p>
+                {confirmedNeedsArtCreation ? (
+                  inlineBriefingSuccess ? (
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3.5 space-y-2.5">
+                      <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>
+                          Especificações enviadas! Nossa equipe já recebeu os detalhes da sua arte.
+                        </span>
+                      </div>
 
-                {inlineUploadSuccess && confirmedUploadedFileUrl ? (
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3 space-y-2">
-                    <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Arquivo enviado com sucesso para nossa equipe!</span>
-                    </div>
+                      <p className="text-xs text-[#0A1145]/85 bg-white rounded-lg p-2.5 border border-emerald-200 whitespace-pre-line break-words">
+                        {inlineBriefingSubmittedText}
+                      </p>
 
-                    <div className="flex items-center justify-between gap-2 text-[11px] bg-white rounded-lg px-2.5 py-1.5 border border-emerald-200">
-                      <span className="font-semibold text-[#0A1145] truncate">
-                        {confirmedUploadedFileName}
-                      </span>
-                      {isSafeHttpsUrl(confirmedUploadedFileUrl) && (
-                        <a
-                          href={confirmedUploadedFileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-bold text-[#F25C05] hover:underline shrink-0"
-                        >
-                          <span>Abrir</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                      {confirmedUploadedFileUrl && (
+                        <div className="flex items-center justify-between gap-2 text-[11px] bg-white rounded-lg px-2.5 py-1.5 border border-emerald-200">
+                          <span className="font-semibold text-[#0A1145] truncate">
+                            Referência: {confirmedUploadedFileName}
+                          </span>
+                          {isSafeHttpsUrl(confirmedUploadedFileUrl) && (
+                            <a
+                              href={confirmedUploadedFileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-bold text-[#F25C05] hover:underline shrink-0"
+                            >
+                              <span>Abrir</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
                       )}
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => inlineFileInputRef.current?.click()}
-                      className="text-[11px] font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
-                    >
-                      Enviar outro arquivo / substituir
-                    </button>
-                  </div>
-                ) : confirmedNeedsArtCreation && inlineNoReferencesConfirmed ? (
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-2">
-                    <div className="flex items-start gap-2 text-xs font-bold text-emerald-900">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>
-                        Confirmado! Nossa equipe entrará em contato para criar sua arte do zero.
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInlineNoReferencesConfirmed(false);
-                        inlineFileInputRef.current?.click();
-                      }}
-                      className="text-[11px] font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
-                    >
-                      Anexar uma foto ou referência agora
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {!inlineSelectedFile ? (
                       <button
                         type="button"
-                        disabled={inlineUploading}
-                        onClick={() => inlineFileInputRef.current?.click()}
-                        className="w-full rounded-xl border-2 border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-[#F4F6FA] hover:bg-[#F25C05]/[0.05] px-4 py-4 flex flex-col items-center justify-center text-center transition-colors cursor-pointer"
+                        onClick={() => setInlineBriefingSuccess(false)}
+                        className="text-[11px] font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
                       >
-                        <UploadCloud className="w-6 h-6 text-[#F25C05] mb-1.5" />
-                        <span className="text-xs font-extrabold text-[#0A1145]">
-                          {confirmedNeedsArtCreation
-                            ? "Selecionar foto ou referência"
-                            : "Selecionar arquivo da arte"}
-                        </span>
-                        <span className="text-[10px] text-[#0A1145]/60 mt-0.5">
-                          PDF, PNG, JPG, JPEG, ZIP, CDR ou AI (até 50 MB)
-                        </span>
+                        Editar ou complementar especificações
                       </button>
-                    ) : (
-                      <div className="space-y-2.5">
-                        <div className="rounded-xl border border-[#0A1145]/15 bg-[#F4F6FA] px-3 py-2.5 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#0A1145] truncate">
-                                {inlineSelectedFile.name}
-                              </p>
-                              <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
-                                {formatFileSize(inlineSelectedFile.size)}
-                              </p>
-                            </div>
-                          </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div>
+                        <label
+                          htmlFor="inline-art-briefing"
+                          className="block text-xs font-extrabold text-[#0A1145] mb-1.5"
+                        >
+                          Digite aqui como você deseja que seja sua arte{" "}
+                          <span className="text-[#F25C05]">*</span>
+                        </label>
+                        <textarea
+                          id="inline-art-briefing"
+                          rows={4}
+                          minLength={10}
+                          maxLength={2000}
+                          required
+                          disabled={inlineUploading}
+                          value={inlineBriefingText}
+                          onChange={(e) => {
+                            setInlineBriefingText(e.target.value);
+                            if (inlineUploadError) setInlineUploadError(null);
+                          }}
+                          placeholder="Ex.: Quero uma xícara com o nome 'Maria' de um lado, uma foto/figurinha do outro, fundo azul claro e frase de aniversário. Se marcou caixinha personalizada, informe também o texto da caixa."
+                          className="w-full rounded-xl border border-[#0A1145]/20 bg-[#F4F6FA] px-3 py-2.5 text-xs text-[#0A1145] placeholder:text-[#0A1145]/45 focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05] resize-y"
+                        />
+                        <div className="mt-1 flex items-center justify-between text-[10px] text-[#0A1145]/60">
+                          <span>Obrigatório (mínimo 10 caracteres)</span>
+                          <span className="tabular-nums">
+                            {inlineBriefingText.trim().length}/2000
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold text-[#0A1145]">
+                          Anexar foto, logotipo ou referência (opcional)
+                        </p>
+
+                        {!inlineSelectedFile ? (
                           <button
                             type="button"
                             disabled={inlineUploading}
-                            onClick={() => {
-                              setInlineSelectedFile(null);
-                              setInlineUploadError(null);
-                            }}
-                            aria-label="Remover arquivo selecionado"
-                            className="p-1.5 rounded-lg text-[#0A1145]/50 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                            onClick={() => inlineFileInputRef.current?.click()}
+                            className="w-full min-h-[44px] rounded-xl border border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-[#F4F6FA] hover:bg-[#F25C05]/[0.05] px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-[#0A1145] transition-colors cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <UploadCloud className="w-4 h-4 text-[#F25C05] shrink-0" />
+                            <span>Selecionar imagem ou arquivo (opcional)</span>
                           </button>
+                        ) : (
+                          <div className="rounded-xl border border-[#0A1145]/15 bg-[#F4F6FA] px-3 py-2 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-[#0A1145] truncate">
+                                  {inlineSelectedFile.name}
+                                </p>
+                                <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
+                                  {formatFileSize(inlineSelectedFile.size)}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={inlineUploading}
+                              onClick={() => setInlineSelectedFile(null)}
+                              aria-label="Remover arquivo opcional"
+                              className="p-1.5 rounded-lg text-[#0A1145]/50 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={inlineUploading}
+                        onClick={handleInlineSendBriefing}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-65 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors cursor-pointer"
+                      >
+                        {inlineUploading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Enviando especificações...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-4 h-4" />
+                            <span>Enviar Especificações da Arte</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  <>
+                    <p className="text-xs text-[#0A1145]/80 leading-relaxed bg-[#F4F6FA] rounded-xl px-3 py-2 border border-[#0A1145]/10">
+                      Atenção: seu pedido só entra em produção após o envio do arquivo final (.PDF, .PNG, .JPG, .JPEG, .ZIP, .CDR ou .AI).
+                    </p>
+
+                    {inlineUploadSuccess && confirmedUploadedFileUrl ? (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3 space-y-2">
+                        <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>Arquivo enviado com sucesso para nossa equipe!</span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-[11px] bg-white rounded-lg px-2.5 py-1.5 border border-emerald-200">
+                          <span className="font-semibold text-[#0A1145] truncate">
+                            {confirmedUploadedFileName}
+                          </span>
+                          {isSafeHttpsUrl(confirmedUploadedFileUrl) && (
+                            <a
+                              href={confirmedUploadedFileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-bold text-[#F25C05] hover:underline shrink-0"
+                            >
+                              <span>Abrir</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
                         </div>
 
                         <button
                           type="button"
-                          disabled={inlineUploading}
-                          onClick={handleInlineSendFile}
-                          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-65 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors cursor-pointer"
+                          onClick={() => inlineFileInputRef.current?.click()}
+                          className="text-[11px] font-bold text-[#0A1145]/75 hover:text-[#F25C05] underline cursor-pointer"
                         >
-                          {inlineUploading ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Enviando arquivo para equipe...</span>
-                            </>
-                          ) : (
-                            <>
-                              <UploadCloud className="w-4 h-4" />
-                              <span>
-                                {confirmedNeedsArtCreation
-                                  ? "Enviar Referência para Equipe"
-                                  : "Enviar Arquivo para Produção"}
-                              </span>
-                            </>
-                          )}
+                          Enviar outro arquivo / substituir
                         </button>
                       </div>
-                    )}
+                    ) : (
+                      <div className="space-y-2.5">
+                        {!inlineSelectedFile ? (
+                          <button
+                            type="button"
+                            disabled={inlineUploading}
+                            onClick={() => inlineFileInputRef.current?.click()}
+                            className="w-full rounded-xl border-2 border-dashed border-[#0A1145]/25 hover:border-[#F25C05] bg-[#F4F6FA] hover:bg-[#F25C05]/[0.05] px-4 py-4 flex flex-col items-center justify-center text-center transition-colors cursor-pointer"
+                          >
+                            <UploadCloud className="w-6 h-6 text-[#F25C05] mb-1.5" />
+                            <span className="text-xs font-extrabold text-[#0A1145]">
+                              Selecionar arquivo da arte
+                            </span>
+                            <span className="text-[10px] text-[#0A1145]/60 mt-0.5">
+                              PDF, PNG, JPG, JPEG, ZIP, CDR ou AI (até 50 MB)
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="rounded-xl border border-[#0A1145]/15 bg-[#F4F6FA] px-3 py-2.5 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FileText className="w-4 h-4 text-[#F25C05] shrink-0" />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#0A1145] truncate">
+                                    {inlineSelectedFile.name}
+                                  </p>
+                                  <p className="text-[10px] text-[#0A1145]/60 tabular-nums">
+                                    {formatFileSize(inlineSelectedFile.size)}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={inlineUploading}
+                                onClick={() => {
+                                  setInlineSelectedFile(null);
+                                  setInlineUploadError(null);
+                                }}
+                                aria-label="Remover arquivo selecionado"
+                                className="p-1.5 rounded-lg text-[#0A1145]/50 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
 
-                    {confirmedNeedsArtCreation && !inlineSelectedFile && (
-                      <button
-                        type="button"
-                        onClick={handleNoReferencesClick}
-                        className="w-full min-h-[40px] rounded-full border border-[#0A1145]/20 bg-white hover:border-[#F25C05] hover:text-[#F25C05] text-[#0A1145] text-xs font-bold px-4 py-2 transition-colors cursor-pointer"
-                      >
-                        Não tenho referências, aguardar contato
-                      </button>
+                            <button
+                              type="button"
+                              disabled={inlineUploading}
+                              onClick={handleInlineSendFile}
+                              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-65 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors cursor-pointer"
+                            >
+                              {inlineUploading ? (
+                                <>
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                  <span>Enviando arquivo para equipe...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <UploadCloud className="w-4 h-4" />
+                                  <span>Enviar Arquivo para Produção</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
-                  </div>
+                  </>
                 )}
 
                 {inlineUploadError && (
@@ -2617,7 +2962,7 @@ export function CartDrawer({
                   Itens: {confirmedItemsSummary}
                 </p>
               </div>
-            )}
+            ))}
 
             <a
               href={confirmedWaUrl}

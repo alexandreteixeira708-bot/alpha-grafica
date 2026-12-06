@@ -400,7 +400,7 @@ export function Header({
             className="flex items-center gap-2 text-left px-4 py-3 rounded-2xl hover:bg-white/10 transition-colors cursor-pointer"
           >
             <LayoutGrid className="w-4 h-4 text-[#F25C05] shrink-0" />
-            <span>Catálogo Completo (54 itens)</span>
+            <span>Catálogo Completo</span>
           </button>
           <button
             type="button"

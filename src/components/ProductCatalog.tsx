@@ -19,6 +19,7 @@ import {
   ArtworkChoice,
   CATALOG_PRODUCTS,
   CatalogProduct,
+  CustomCartServiceData,
   GIFT_BOX_OPTIONS,
   GiftBoxChoice,
   MAIN_CATEGORIES,
@@ -28,6 +29,7 @@ import {
   getCareInstructionsForProduct,
   getEffectiveUnitPrice,
 } from "../data/catalog";
+import { FormatacaoTISimulators } from "./FormatacaoTISimulators";
 
 interface ProductCatalogProps {
   activeCategory: MainCategory;
@@ -39,6 +41,8 @@ interface ProductCatalogProps {
     selectedAddonIds: string[];
     giftBoxChoice?: GiftBoxChoice;
   }) => void;
+  onAddTiServiceToCart: (service: CustomCartServiceData) => void;
+  onOpenCart: () => void;
 }
 
 function normalizeText(value: string): string {
@@ -314,7 +318,7 @@ function CatalogProductCard({
                 Arte do produto <span className="text-[#F25C05]">*</span>
               </p>
 
-              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   aria-pressed={artworkChoice === "ready"}
@@ -490,6 +494,8 @@ export function ProductCatalog({
   activeCategory,
   onCategoryChange,
   onAddToCart,
+  onAddTiServiceToCart,
+  onOpenCart,
 }: ProductCatalogProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSubcategory, setActiveSubcategory] = useState<string>("Todas");
@@ -531,11 +537,12 @@ export function ProductCatalog({
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {
       "Mais Pedidos": CATALOG_PRODUCTS.filter((p) => p.isBestSeller).length,
-      Todos: CATALOG_PRODUCTS.length,
+      Todos: CATALOG_PRODUCTS.length + 2,
     };
     for (const p of CATALOG_PRODUCTS) {
       map[p.category] = (map[p.category] ?? 0) + 1;
     }
+    map["Contratos & Formatação"] = (map["Contratos & Formatação"] ?? 0) + 2;
     return map;
   }, []);
 
@@ -550,6 +557,9 @@ export function ProductCatalog({
         )
       )
     );
+    if (activeCategory === "Contratos & Formatação") {
+      unique.push("Formatação & TI (Simuladores)");
+    }
     return ["Todas", ...unique];
   }, [activeCategory]);
 
@@ -596,6 +606,31 @@ export function ProductCatalog({
     });
   }, [activeCategory, activeSubcategory, searchQuery]);
 
+  const showTiSimulatorsInCatalog = useMemo(() => {
+    const normalizedQuery = normalizeText(searchQuery);
+    if (normalizedQuery) {
+      const tiTerms = [
+        "format",
+        "notebook",
+        "computador",
+        "pc",
+        "celular",
+        "iphone",
+        "ios",
+        "android",
+        "windows",
+        "ssd",
+        "backup",
+      ];
+      return tiTerms.some((term) => normalizedQuery.includes(term));
+    }
+    return (
+      activeCategory === "Contratos & Formatação" &&
+      (activeSubcategory === "Todas" ||
+        activeSubcategory === "Formatação & TI (Simuladores)")
+    );
+  }, [activeCategory, activeSubcategory, searchQuery]);
+
   return (
     <section
       id="catalogo"
@@ -606,7 +641,7 @@ export function ProductCatalog({
         <div className="scroll-mt-32 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <p className="text-xs font-bold tracking-wide text-[#F25C05]">
-              Tabela Oficial · {CATALOG_PRODUCTS.length} Serviços & Produtos
+              Tabela Oficial · {CATALOG_PRODUCTS.length + 2} Serviços & Produtos
             </p>
             <h2 className="font-[family-name:var(--font-display)] font-extrabold text-[clamp(1.65rem,3.2vw,2.6rem)] leading-[1.1] text-[#0A1145] [text-wrap:balance]">
               Catálogo Completo Alpha Gráfica
@@ -772,8 +807,32 @@ export function ProductCatalog({
           </div>
         )}
 
+        {/* Interactive TI Simulators inside Contratos & Formatação or TI Search */}
+        {showTiSimulatorsInCatalog && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold tracking-wide text-[#F25C05]">
+                  Formatação & TI · Cálculo Automático
+                </p>
+                <h3 className="font-[family-name:var(--font-display)] font-extrabold text-xl sm:text-2xl text-[#0A1145]">
+                  Simuladores de Formatação (PC, Notebook e Celular)
+                </h3>
+              </div>
+              <p className="text-xs text-[#0A1145]/70">
+                Selecione as configurações para ver o valor na hora e adicionar ao carrinho.
+              </p>
+            </div>
+
+            <FormatacaoTISimulators
+              onAddTiServiceToCart={onAddTiServiceToCart}
+              onOpenCart={onOpenCart}
+            />
+          </div>
+        )}
+
         {/* Responsive Product Grid: 1 col mobile, 2 cols tablet, 3-4 cols desktop */}
-        {filteredProducts.length === 0 ? (
+        {filteredProducts.length === 0 && !showTiSimulatorsInCatalog ? (
           <div className="rounded-3xl bg-white border border-[#0A1145]/10 p-8 sm:p-10 text-center space-y-3">
             <p className="font-[family-name:var(--font-display)] font-bold text-lg text-[#0A1145]">
               Nenhum item encontrado para “{searchQuery}”
@@ -790,7 +849,7 @@ export function ProductCatalog({
                 }}
                 className="min-h-[44px] rounded-full bg-[#0A1145] text-white text-xs font-bold px-5 py-2.5 cursor-pointer"
               >
-                Mostrar Todos os {CATALOG_PRODUCTS.length} Itens
+                Mostrar Todos os {CATALOG_PRODUCTS.length + 2} Itens
               </button>
               <a
                 href={buildWhatsAppUrl(
@@ -805,7 +864,7 @@ export function ProductCatalog({
               </a>
             </div>
           </div>
-        ) : (
+        ) : filteredProducts.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-stretch gap-5 sm:gap-6">
             {filteredProducts.map((product) => (
               <CatalogProductCard
@@ -818,7 +877,7 @@ export function ProductCatalog({
               />
             ))}
           </div>
-        )}
+        ) : null}
       </div>
 
       {/* Lightweight Click-Only Care Instructions Modal */}
