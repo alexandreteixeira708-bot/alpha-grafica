@@ -19,7 +19,6 @@ import {
   ArtworkChoice,
   CATALOG_PRODUCTS,
   CatalogProduct,
-  CustomCartServiceData,
   GIFT_BOX_OPTIONS,
   GiftBoxChoice,
   MAIN_CATEGORIES,
@@ -29,7 +28,6 @@ import {
   getCareInstructionsForProduct,
   getEffectiveUnitPrice,
 } from "../data/catalog";
-import { FormatacaoTISimulators } from "./FormatacaoTISimulators";
 
 interface ProductCatalogProps {
   activeCategory: MainCategory;
@@ -41,8 +39,6 @@ interface ProductCatalogProps {
     selectedAddonIds: string[];
     giftBoxChoice?: GiftBoxChoice;
   }) => void;
-  onAddTiServiceToCart: (service: CustomCartServiceData) => void;
-  onOpenCart: () => void;
 }
 
 function normalizeText(value: string): string {
@@ -499,8 +495,6 @@ export function ProductCatalog({
   activeCategory,
   onCategoryChange,
   onAddToCart,
-  onAddTiServiceToCart,
-  onOpenCart,
 }: ProductCatalogProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSubcategory, setActiveSubcategory] = useState<string>("Todas");
@@ -547,16 +541,11 @@ export function ProductCatalog({
     for (const p of CATALOG_PRODUCTS) {
       map[p.category] = (map[p.category] ?? 0) + 1;
     }
-    map["Formatação & TI"] = 2;
     return map;
   }, []);
 
   const subcategoriesForActive = useMemo(() => {
-    if (
-      activeCategory === "Todos" ||
-      activeCategory === "Mais Pedidos" ||
-      activeCategory === "Formatação & TI"
-    ) {
+    if (activeCategory === "Todos" || activeCategory === "Mais Pedidos") {
       return [];
     }
     const unique = Array.from(
@@ -572,9 +561,6 @@ export function ProductCatalog({
   const handleCategorySelect = (category: MainCategory) => {
     onCategoryChange(category);
     setActiveSubcategory("Todas");
-    if (category === "Formatação & TI") {
-      setSearchQuery("");
-    }
   };
 
   const filteredProducts = useMemo(() => {
@@ -620,8 +606,6 @@ export function ProductCatalog({
       return searchTokens.some((token) => haystack.includes(token));
     });
   }, [activeCategory, activeSubcategory, searchQuery]);
-
-  const showTiSimulatorsInCatalog = activeCategory === "Formatação & TI";
 
   return (
     <section
@@ -799,29 +783,8 @@ export function ProductCatalog({
           </div>
         )}
 
-        {/* Responsive Product Grid (01-51) OR Exclusive Formatação & TI Tab */}
-        {showTiSimulatorsInCatalog ? (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold tracking-wide text-[#F25C05]">
-                  Formatação & TI · Orçamento Automático
-                </p>
-                <h3 className="font-[family-name:var(--font-display)] font-extrabold text-xl sm:text-2xl text-[#0A1145]">
-                  Simuladores de Formatação (PC, Notebook e Celular)
-                </h3>
-              </div>
-              <p className="text-xs text-[#0A1145]/70">
-                Selecione as configurações para ver o valor na hora e adicionar ao carrinho.
-              </p>
-            </div>
-
-            <FormatacaoTISimulators
-              onAddTiServiceToCart={onAddTiServiceToCart}
-              onOpenCart={onOpenCart}
-            />
-          </div>
-        ) : filteredProducts.length === 0 ? (
+        {/* Responsive Product Grid (01-51) */}
+        {filteredProducts.length === 0 ? (
           <div className="rounded-3xl bg-white border border-[#0A1145]/10 p-8 sm:p-10 text-center space-y-3">
             <p className="font-[family-name:var(--font-display)] font-bold text-lg text-[#0A1145]">
               Nenhum item encontrado para “{searchQuery}”

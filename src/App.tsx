@@ -4,6 +4,7 @@ import { HeroScrollytelling } from "./components/HeroScrollytelling";
 import { AboutSection } from "./components/AboutSection";
 import { ArtworkPolicyBanner } from "./components/ArtworkPolicyBanner";
 import { ProductCatalog } from "./components/ProductCatalog";
+import { FormatacaoTISection } from "./components/FormatacaoTISection";
 import { SocialDesignSection } from "./components/SocialDesignSection";
 import { LocationAndReviewsSection } from "./components/LocationAndReviewsSection";
 import { TestimonialsAndFooter } from "./components/TestimonialsAndFooter";
@@ -66,6 +67,7 @@ function loadInitialNotes(): string {
 }
 
 export default function App() {
+  const [activeView, setActiveView] = useState<"grafica" | "ti">("grafica");
   const [activeCategory, setActiveCategory] =
     useState<MainCategory>("Mais Pedidos");
   const [cart, setCart] = useState<CartItem[]>(loadInitialCart);
@@ -285,6 +287,7 @@ export default function App() {
   };
 
   const handleFocusSearch = () => {
+    setActiveView("grafica");
     window.setTimeout(() => {
       const searchBox = document.getElementById("catalogo-busca");
       if (searchBox) {
@@ -300,6 +303,7 @@ export default function App() {
   };
 
   const handleNavigateGraficaSection = (sectionId?: string) => {
+    setActiveView("grafica");
     window.setTimeout(() => {
       if (!sectionId || sectionId === "topo") {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -313,11 +317,16 @@ export default function App() {
   };
 
   const handleOpenFormatacaoTI = () => {
-    setActiveCategory("Formatação & TI");
-    scrollToCatalog();
+    setActiveView("ti");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleSelectFooterCategory = (category: MainCategory) => {
+    if (category === "Formatação & TI") {
+      handleOpenFormatacaoTI();
+      return;
+    }
+    setActiveView("grafica");
     setActiveCategory(category);
     scrollToCatalog();
   };
@@ -489,7 +498,7 @@ export default function App() {
         onFocusSearch={handleFocusSearch}
         userEmail={userEmail}
         firstName={firstName}
-        isTiTabActive={activeCategory === "Formatação & TI"}
+        isTiTabActive={activeView === "ti"}
         onNavigateGraficaSection={handleNavigateGraficaSection}
         onOpenFormatacaoTI={handleOpenFormatacaoTI}
         onOpenAuth={handleOpenStandardAuth}
@@ -506,37 +515,45 @@ export default function App() {
       />
 
       <main className="relative z-10">
-        <HeroScrollytelling
-          onExploreCatalog={scrollToCatalog}
-          onExploreCategory={handleSelectFooterCategory}
-          onOpenMyOrders={() => {
-            if (userEmail && userId) {
-              setMyAccountTab("orders");
-              setMyOrdersOpen(true);
-            } else {
-              setAuthAdminMode(false);
-              setAuthCheckoutPrompt(false);
-              setPendingActionAfterAuth("orders");
-              setAuthModalOpen(true);
-            }
-          }}
-        />
+        {activeView === "ti" ? (
+          <FormatacaoTISection
+            onBackToGrafica={() => handleNavigateGraficaSection("topo")}
+            onAddTiServiceToCart={handleAddTiServiceToCart}
+            onOpenCart={() => setIsCartOpen(true)}
+          />
+        ) : (
+          <>
+            <HeroScrollytelling
+              onExploreCatalog={scrollToCatalog}
+              onExploreCategory={handleSelectFooterCategory}
+              onOpenMyOrders={() => {
+                if (userEmail && userId) {
+                  setMyAccountTab("orders");
+                  setMyOrdersOpen(true);
+                } else {
+                  setAuthAdminMode(false);
+                  setAuthCheckoutPrompt(false);
+                  setPendingActionAfterAuth("orders");
+                  setAuthModalOpen(true);
+                }
+              }}
+            />
 
-        <AboutSection reviews={reviews} />
+            <AboutSection reviews={reviews} />
 
-        <ArtworkPolicyBanner />
+            <ArtworkPolicyBanner />
 
-        <ProductCatalog
-          activeCategory={activeCategory}
-          onCategoryChange={setActiveCategory}
-          onAddToCart={handleAddToCart}
-          onAddTiServiceToCart={handleAddTiServiceToCart}
-          onOpenCart={() => setIsCartOpen(true)}
-        />
+            <ProductCatalog
+              activeCategory={activeCategory}
+              onCategoryChange={setActiveCategory}
+              onAddToCart={handleAddToCart}
+            />
 
-        <SocialDesignSection />
+            <SocialDesignSection />
 
-        <LocationAndReviewsSection onReviewSubmitted={loadReviews} />
+            <LocationAndReviewsSection onReviewSubmitted={loadReviews} />
+          </>
+        )}
 
         <TestimonialsAndFooter
           onSelectCategory={handleSelectFooterCategory}

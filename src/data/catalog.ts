@@ -33,7 +33,6 @@ export const MAIN_CATEGORIES: MainCategory[] = [
   "Personalizados",
   "Mimos & Polaroids",
   "Gráfica Rápida & Agendas",
-  "Formatação & TI",
 ];
 
 export type GiftBoxChoice = "none" | "stock" | "custom";
