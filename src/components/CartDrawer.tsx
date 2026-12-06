@@ -25,6 +25,7 @@ import {
   UploadCloud,
   Laptop,
   MapPin,
+  Calendar,
 } from "lucide-react";
 import {
   CATALOG_PRODUCTS,
@@ -71,9 +72,18 @@ import {
   isSafeHttpOrDataImageUrl,
   verificarStatusPagamentoPagBank,
 } from "../services/pagbankService";
-import { notificarPedidoDinheiroTelegram } from "../services/telegramService";
+import {
+  notificarAgendamentoTiTelegram,
+  notificarPedidoDinheiroTelegram,
+} from "../services/telegramService";
 import { OrderStatusProgress } from "./OrderStatusProgress";
 import { OrderFileUploadPanel } from "./OrderFileUploadModal";
+
+function formatIsoDateToBr(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
 
 type PaymentMethod = "pix" | "card" | "cash";
 type CardModality = "credit" | "debit";
@@ -232,6 +242,24 @@ export function CartDrawer({
     string | null
   >(null);
 
+  // Agendamento interativo pós-pedido (Formatação & TI)
+  const [tiDeliveryMode, setTiDeliveryMode] = useState<
+    "Entregar pessoalmente na unidade" | "Envio via Uber Moto"
+  >("Entregar pessoalmente na unidade");
+  const [tiScheduleDate, setTiScheduleDate] = useState("");
+  const [tiScheduleShift, setTiScheduleShift] = useState<
+    "Manhã" | "Tarde" | "Noite"
+  >("Manhã");
+  const [tiSchedulingSaving, setTiSchedulingSaving] = useState(false);
+  const [tiSchedulingError, setTiSchedulingError] = useState<string | null>(
+    null
+  );
+  const [confirmedTiScheduleConfirmed, setConfirmedTiScheduleConfirmed] =
+    useState(false);
+  const [confirmedTiScheduleSummary, setConfirmedTiScheduleSummary] = useState<
+    string | null
+  >(null);
+
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const prevUserIdRef = useRef<string | null>(userId);
   const hydratedForUserIdRef = useRef<string | null>(null);
@@ -274,6 +302,13 @@ export function CartDrawer({
     setConfirmedTotal(0);
     setConfirmedUploadedFileUrl(null);
     setConfirmedUploadedFileName(null);
+    setTiDeliveryMode("Entregar pessoalmente na unidade");
+    setTiScheduleDate("");
+    setTiScheduleShift("Manhã");
+    setTiSchedulingSaving(false);
+    setTiSchedulingError(null);
+    setConfirmedTiScheduleConfirmed(false);
+    setConfirmedTiScheduleSummary(null);
   };
 
   // Isolate checkout & card state whenever user logs out or switches account
@@ -438,6 +473,9 @@ export function CartDrawer({
       setConfirmedPixPaid(true);
       setConfirmedStatus((prev) =>
         prev === "Em Produção" ||
+        prev === "Envio do aparelho OK / Agendado" ||
+        prev === "Aguardando envio do aparelho" ||
+        prev === "Em manutenção / Formatação" ||
         prev === "Pronto para Retirada / Entrega" ||
         prev === "Concluído"
           ? prev
@@ -741,6 +779,9 @@ export function CartDrawer({
         ) as OrderPaymentStatus;
         setConfirmedStatus((prev) =>
           prev === "Em Produção" ||
+          prev === "Envio do aparelho OK / Agendado" ||
+          prev === "Aguardando envio do aparelho" ||
+          prev === "Em manutenção / Formatação" ||
           prev === "Pronto para Retirada / Entrega" ||
           prev === "Concluído"
             ? prev
@@ -761,6 +802,114 @@ export function CartDrawer({
       }
     } finally {
       setCheckingPagBank(false);
+    }
+  };
+
+  const handleConfirmTiSchedule = async () => {
+    if (!confirmedOrderId) return;
+    if (!tiScheduleDate.trim()) {
+      setTiSchedulingError(
+        "Selecione a data prevista para entrega ou envio do aparelho."
+      );
+      return;
+    }
+
+    setTiSchedulingError(null);
+    setTiSchedulingSaving(true);
+
+    try {
+      const formattedDate = formatIsoDateToBr(tiScheduleDate.trim());
+      const shortModalidade =
+        tiDeliveryMode === "Entregar pessoalmente na unidade"
+          ? "Unidade Ancuri"
+          : "Uber Moto";
+      const scheduleSummary = `${shortModalidade} em ${formattedDate} (${tiScheduleShift})`;
+      const dataComTurno = `${formattedDate} (${tiScheduleShift})`;
+      const nextStatus: OrderPaymentStatus = "Envio do aparelho OK / Agendado";
+
+      const baseObs = (confirmedOrderSnapshot?.observacoes ?? "")
+        .replace(/\s*\|\s*\[Agendamento TI:[^\]]+\]/g, "")
+        .replace(/^\[Agendamento TI:[^\]]+\]\s*\|\s*/g, "")
+        .trim();
+      const scheduleTag = `[Agendamento TI: ${tiDeliveryMode} | Data: ${formattedDate} | Turno: ${tiScheduleShift}]`;
+      const nextObservacoes = baseObs
+        ? `${baseObs} | ${scheduleTag}`
+        : scheduleTag;
+
+      let saveRes = await supabase
+        .from("pedidos")
+        .update({
+          tipo_entrega_aparelho: tiDeliveryMode,
+          data_agendamento: tiScheduleDate.trim(),
+          status: "aparelho_agendado",
+          status_pagamento: nextStatus,
+          observacoes: nextObservacoes,
+        })
+        .eq("id", confirmedOrderId);
+
+      if (saveRes.error) {
+        saveRes = await supabase
+          .from("pedidos")
+          .update({
+            status_pagamento: nextStatus,
+            observacoes: nextObservacoes,
+          })
+          .eq("id", confirmedOrderId);
+      }
+
+      if (saveRes.error) {
+        saveRes = await supabase
+          .from("pedidos")
+          .update({ status_pagamento: nextStatus })
+          .eq("id", confirmedOrderId);
+      }
+
+      if (saveRes.error) {
+        setTiSchedulingError(
+          `Não foi possível salvar o agendamento: ${saveRes.error.message}`
+        );
+        return;
+      }
+
+      setConfirmedStatus(nextStatus);
+      setConfirmedTiScheduleConfirmed(true);
+      setConfirmedTiScheduleSummary(scheduleSummary);
+      setConfirmedOrderSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              tipo_entrega_aparelho: tiDeliveryMode,
+              data_agendamento: dataComTurno,
+              status: "aparelho_agendado",
+              status_pagamento: nextStatus,
+              observacoes: nextObservacoes,
+            }
+          : prev
+      );
+
+      const clienteNomeFinal =
+        confirmedOrderSnapshot?.cliente_nome || customerName || "Cliente";
+      const clienteTelFinal =
+        confirmedOrderSnapshot?.cliente_telefone || customerPhone || "";
+      const itensFinal = Array.isArray(confirmedOrderSnapshot?.itens)
+        ? confirmedOrderSnapshot.itens
+        : [];
+
+      void notificarAgendamentoTiTelegram({
+        orderCode: confirmedOrderCode,
+        clienteNome: clienteNomeFinal,
+        clienteTelefone: clienteTelFinal,
+        itens: itensFinal,
+        modalidade: tiDeliveryMode,
+        dataFormatada: formattedDate,
+        turno: tiScheduleShift,
+        formaPagamento: confirmedPaymentLabel,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTiSchedulingError(`Erro inesperado ao agendar: ${msg}`);
+    } finally {
+      setTiSchedulingSaving(false);
     }
   };
 
@@ -1213,9 +1362,13 @@ export function CartDrawer({
         `💰 *Valor Total:* *${formatBRL(finalAmount)}*`
       );
 
-      if (tiOnlyOrder && statusPagamentoFinal === "Pagamento Aprovado") {
+      if (tiOnlyOrder && paymentMethod === "cash") {
         lines.push(
-          "💻 _Pagamento aprovado! Aguardo agendamento para entrega do aparelho no Bairro Ancuri ou envio via Uber / 99 Moto._"
+          "💵 _Pagamento em dinheiro na retirada/entrega. Aguardo confirmação do agendamento do aparelho._"
+        );
+      } else if (tiOnlyOrder && statusPagamentoFinal === "Pagamento Aprovado") {
+        lines.push(
+          "💻 _Pagamento aprovado! Aguardo agendamento para entrega do aparelho na unidade (Rua Flor de Santana, 1016 — Ancuri, Fortaleza - CE) ou envio via Uber Moto._"
         );
       } else if (
         statusPagamentoFinal === "Pago • Aguardando Envio de Arquivo/PDF"
@@ -1251,7 +1404,7 @@ export function CartDrawer({
       setConfirmedPixPaid(
         paymentMethod === "pix"
           ? statusPagamentoFinal !== "Aguardando Pagamento"
-          : true
+          : paymentMethod === "card"
       );
       setConfirmedIsTiOnly(tiOnlyOrder);
       setConfirmedRequiresUpload(!tiOnlyOrder && !needsArtCreation);
@@ -1273,6 +1426,12 @@ export function CartDrawer({
       setConfirmedTotal(finalAmount);
       setConfirmedUploadedFileUrl(null);
       setConfirmedUploadedFileName(null);
+      setTiDeliveryMode("Entregar pessoalmente na unidade");
+      setTiScheduleDate("");
+      setTiScheduleShift("Manhã");
+      setTiSchedulingError(null);
+      setConfirmedTiScheduleConfirmed(false);
+      setConfirmedTiScheduleSummary(null);
       onClearCart();
       setStep("confirmed");
     } catch {
@@ -1284,12 +1443,15 @@ export function CartDrawer({
   };
 
   const confirmedIsPaid =
-    confirmedStatus === "Pagamento Aprovado" ||
-    confirmedStatus === "Pago • Aguardando Envio de Arquivo/PDF" ||
-    confirmedStatus === "Pago • Em Criação de Arte" ||
-    confirmedStatus === "Em Produção" ||
-    confirmedStatus === "Pronto para Retirada / Entrega" ||
-    confirmedStatus === "Concluído";
+    !isCashPaymentMethod(confirmedPaymentLabel) &&
+    (confirmedPixPaid ||
+      confirmedStatus === "Pagamento Aprovado" ||
+      confirmedStatus === "Pago • Aguardando Envio de Arquivo/PDF" ||
+      confirmedStatus === "Pago • Em Criação de Arte" ||
+      confirmedStatus === "Em Produção" ||
+      confirmedStatus === "Em manutenção / Formatação" ||
+      confirmedStatus === "Pronto para Retirada / Entrega" ||
+      confirmedStatus === "Concluído");
 
   return (
     <div
@@ -1592,7 +1754,7 @@ export function CartDrawer({
                     <>
                       <Laptop className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
                       <span>
-                        Após a confirmação do pagamento, você receberá as instruções para entrega do aparelho no Bairro Ancuri ou envio via Uber / 99 Moto.
+                        Ao finalizar o pedido, você poderá agendar na tela a entrega do aparelho na unidade (Rua Flor de Santana, 1016 — Ancuri, Fortaleza – CE) ou envio via Uber Moto.
                       </span>
                     </>
                   ) : (
@@ -2391,13 +2553,19 @@ export function CartDrawer({
               <h3 className="font-[family-name:var(--font-display)] font-extrabold text-2xl text-[#0A1145]">
                 {confirmedStatus === "Em Produção"
                   ? "Pedido em Produção!"
-                  : confirmedStatus === "Aguardando Pagamento"
-                    ? confirmedPaymentLabel.toLowerCase().includes("pix")
-                      ? "Pague via Pix PagBank"
-                      : "Pedido Registrado!"
-                    : confirmedStatus === "Expirado"
-                      ? "Pix Expirado"
-                      : "Pagamento Aprovado!"}
+                  : confirmedStatus === "Em manutenção / Formatação"
+                    ? "Aparelho em Manutenção!"
+                    : confirmedStatus === "Envio do aparelho OK / Agendado"
+                      ? "Agendamento Confirmado!"
+                      : confirmedStatus === "Aguardando Pagamento"
+                        ? confirmedPaymentLabel.toLowerCase().includes("pix")
+                          ? "Pague via Pix PagBank"
+                          : "Pedido Registrado!"
+                        : confirmedStatus === "Expirado"
+                          ? "Pix Expirado"
+                          : confirmedIsTiOnly
+                            ? "Pedido Registrado!"
+                            : "Pagamento Aprovado!"}
               </h3>
               <span
                 className={`inline-block rounded-full px-3 py-1 text-xs font-extrabold ${
@@ -2407,7 +2575,8 @@ export function CartDrawer({
                       : "bg-amber-100 text-amber-900"
                     : confirmedStatus === "Expirado"
                       ? "bg-red-100 text-red-700"
-                      : confirmedStatus === "Em Produção"
+                      : confirmedStatus === "Em Produção" ||
+                          confirmedStatus === "Em manutenção / Formatação"
                         ? "bg-blue-100 text-blue-800"
                         : "bg-emerald-100 text-emerald-800"
                 }`}
@@ -2434,72 +2603,209 @@ export function CartDrawer({
                 isTiOnly={confirmedIsTiOnly}
                 paymentMethod={confirmedPaymentLabel}
                 paymentConfirmed={confirmedPixPaid}
+                tiScheduleSummary={confirmedTiScheduleSummary}
               />
             </div>
 
-            {/* CAIXA IMEDIATA PÓS-PEDIDO (Produtos Gráficos & Personalizados em QUALQUER forma de pagamento vs TI Exclusivo) */}
+            {/* CAIXA IMEDIATA PÓS-PEDIDO (Produtos Gráficos & Personalizados vs Formatação & TI) */}
             {confirmedStatus !== "Expirado" &&
               (confirmedIsTiOnly ||
               isTiOnlyOrder(confirmedOrderSnapshot?.itens ?? []) ? (
-                (confirmedIsPaid ||
-                  isCashPaymentMethod(confirmedPaymentLabel)) && (
-                  <div className="w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3 shadow-md border-2 border-emerald-500/50">
-                    <div className="flex items-start gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                        <Laptop className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                          Formatação & TI Confirmada
-                        </span>
-                        <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
-                          Agende a entrega ou envio do seu aparelho
-                        </h4>
-                      </div>
+                <div className="w-full max-w-sm rounded-2xl bg-white p-4 text-left space-y-3.5 shadow-md border-2 border-emerald-500/50">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <Laptop className="w-5 h-5" />
                     </div>
-
-                    <p className="text-xs text-[#0A1145]/85 leading-relaxed bg-[#F4F6FA] rounded-xl px-3.5 py-3 border border-[#0A1145]/10">
-                      {isCashPaymentMethod(confirmedPaymentLabel)
-                        ? "Seu pedido foi registrado para pagamento na retirada!"
-                        : "Seu pagamento foi aprovado!"}{" "}
-                      Para realizar o serviço do{" "}
-                      <strong className="text-[#0A1145]">
-                        Pedido #{confirmedOrderCode}
-                      </strong>
-                      , agende a entrega do aparelho em nossa unidade no{" "}
-                      <strong className="text-[#0A1145]">Bairro Ancuri</strong>{" "}
-                      (Rua Flor de Santana, 1016) ou o envio via{" "}
-                      <strong className="text-[#0A1145]">Uber / 99 Moto</strong>{" "}
-                      informando o número do pedido.
-                    </p>
-
-                    <div className="flex items-start gap-2 text-[11px] text-[#0A1145]/75 px-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#F25C05] shrink-0 mt-0.5" />
-                      <span>
-                        Informe o código <strong>#{confirmedOrderCode}</strong> ao falar com nossa equipe técnica.
+                    <div className="min-w-0">
+                      <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                        {confirmedTiScheduleConfirmed
+                          ? "Agendamento Registrado"
+                          : "Formatação & TI · Agendamento"}
                       </span>
+                      <h4 className="font-[family-name:var(--font-display)] font-extrabold text-sm text-[#0A1145] leading-snug">
+                        {confirmedTiScheduleConfirmed
+                          ? "Envio do aparelho agendado!"
+                          : "Agende a entrega ou envio do seu aparelho"}
+                      </h4>
                     </div>
-
-                    <a
-                      href={buildWhatsAppUrl(
-                        buildTiOrderWhatsAppMessage({
-                          orderCode: confirmedOrderCode,
-                          itemsSummary: confirmedItemsSummary,
-                        })
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors"
-                    >
-                      <MessageCircle className="w-4 h-4 shrink-0" />
-                      <span>Agendar Entrega / Envio no WhatsApp</span>
-                    </a>
-
-                    <p className="text-[10px] text-[#0A1145]/55 truncate">
-                      Serviços: {confirmedItemsSummary}
-                    </p>
                   </div>
-                )
+
+                  <p className="text-xs text-[#0A1145]/85 leading-relaxed bg-[#F4F6FA] rounded-xl px-3.5 py-2.5 border border-[#0A1145]/10">
+                    {isCashPaymentMethod(confirmedPaymentLabel)
+                      ? "Pedido registrado com pagamento em dinheiro na retirada/entrega."
+                      : confirmedIsPaid
+                        ? "Pagamento aprovado!"
+                        : "Pedido registrado!"}{" "}
+                    Unidade oficial:{" "}
+                    <strong className="text-[#0A1145]">
+                      Rua Flor de Santana, 1016 — Ancuri, Fortaleza – CE
+                    </strong>{" "}
+                    (ou envio via <strong className="text-[#0A1145]">Uber Moto</strong>).
+                  </p>
+
+                  {confirmedTiScheduleConfirmed && confirmedTiScheduleSummary ? (
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-3 space-y-1.5 text-xs text-emerald-950">
+                      <p className="font-extrabold flex items-center gap-1.5 text-emerald-800">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Envio do Aparelho OK</span>
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-900/90">
+                        {tiDeliveryMode} · {formatIsoDateToBr(tiScheduleDate)} ({tiScheduleShift})
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmedTiScheduleConfirmed(false)}
+                        className="text-[11px] font-bold text-[#F25C05] hover:underline cursor-pointer pt-0.5"
+                      >
+                        Alterar data ou modalidade
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] font-bold text-[#0A1145]">
+                          Como vai entregar o aparelho?
+                        </span>
+                        <div className="grid grid-cols-1 gap-2">
+                          {(
+                            [
+                              "Entregar pessoalmente na unidade",
+                              "Envio via Uber Moto",
+                            ] as const
+                          ).map((mode) => {
+                            const selected = tiDeliveryMode === mode;
+                            return (
+                              <button
+                                key={mode}
+                                type="button"
+                                onClick={() => {
+                                  setTiDeliveryMode(mode);
+                                  setTiSchedulingError(null);
+                                }}
+                                className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
+                                  selected
+                                    ? "border-[#F25C05] bg-[#F25C05]/[0.08] text-[#0A1145]"
+                                    : "border-[#0A1145]/15 bg-[#F4F6FA] text-[#0A1145]/80 hover:border-[#0A1145]/30"
+                                }`}
+                              >
+                                {mode === "Entregar pessoalmente na unidade" ? (
+                                  <Store className="w-4 h-4 text-[#F25C05] shrink-0" />
+                                ) : (
+                                  <Bike className="w-4 h-4 text-[#F25C05] shrink-0" />
+                                )}
+                                <span>{mode}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label
+                            htmlFor="ti-schedule-date"
+                            className="block text-[11px] font-bold text-[#0A1145] mb-1"
+                          >
+                            Data prevista *
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="ti-schedule-date"
+                              type="date"
+                              min={new Date().toISOString().slice(0, 10)}
+                              value={tiScheduleDate}
+                              onChange={(e) => {
+                                setTiScheduleDate(e.target.value);
+                                setTiSchedulingError(null);
+                              }}
+                              className="w-full min-h-[40px] rounded-xl border border-[#0A1145]/20 bg-[#F4F6FA] px-2.5 py-1.5 text-xs font-bold text-[#0A1145] focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05]"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="ti-schedule-shift"
+                            className="block text-[11px] font-bold text-[#0A1145] mb-1"
+                          >
+                            Turno *
+                          </label>
+                          <select
+                            id="ti-schedule-shift"
+                            value={tiScheduleShift}
+                            onChange={(e) =>
+                              setTiScheduleShift(
+                                e.target.value as "Manhã" | "Tarde" | "Noite"
+                              )
+                            }
+                            className="w-full min-h-[40px] rounded-xl border border-[#0A1145]/20 bg-[#F4F6FA] px-2.5 py-1.5 text-xs font-bold text-[#0A1145] focus:outline-none focus:ring-2 focus:ring-[#F25C05]/30 focus:border-[#F25C05]"
+                          >
+                            <option value="Manhã">Manhã</option>
+                            <option value="Tarde">Tarde</option>
+                            <option value="Noite">Noite</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {tiSchedulingError && (
+                        <p className="text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                          {tiSchedulingError}
+                        </p>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={tiSchedulingSaving}
+                        onClick={handleConfirmTiSchedule}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#F25C05] hover:bg-[#ff6d1f] disabled:opacity-60 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-md transition-colors cursor-pointer"
+                      >
+                        {tiSchedulingSaving ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Calendar className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>Confirmar Agendamento do Aparelho</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-start gap-2 text-[11px] text-[#0A1145]/75 px-1">
+                    <MapPin className="w-3.5 h-3.5 text-[#F25C05] shrink-0 mt-0.5" />
+                    <span>
+                      Informe o código <strong>#{confirmedOrderCode}</strong> ao entregar ou enviar o aparelho.
+                    </span>
+                  </div>
+
+                  <a
+                    href={buildWhatsAppUrl(
+                      buildTiOrderWhatsAppMessage({
+                        orderCode: confirmedOrderCode,
+                        itemsSummary: confirmedItemsSummary,
+                        formaPagamento: confirmedPaymentLabel,
+                        isPaid: confirmedIsPaid,
+                        modalidade: confirmedTiScheduleConfirmed
+                          ? tiDeliveryMode
+                          : null,
+                        dataAgendamento: confirmedTiScheduleConfirmed
+                          ? formatIsoDateToBr(tiScheduleDate)
+                          : null,
+                        turnoAgendamento: confirmedTiScheduleConfirmed
+                          ? tiScheduleShift
+                          : null,
+                      })
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-sm transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>Confirmar Envio pelo WhatsApp</span>
+                  </a>
+
+                  <p className="text-[10px] text-[#0A1145]/55 truncate">
+                    Serviços: {confirmedItemsSummary}
+                  </p>
+                </div>
               ) : (
                 <OrderFileUploadPanel
                   variant="inline"

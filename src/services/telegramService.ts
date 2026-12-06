@@ -221,3 +221,70 @@ export async function notificarArquivoEmProducaoTelegram(
 
   return sendTelegramMessage(lines.join("\n"), { replyMarkup });
 }
+
+export interface TiSchedulingTelegramPayload {
+  orderCode: string;
+  clienteNome: string;
+  clienteTelefone?: string;
+  itens: PedidoItemRecord[];
+  modalidade: string;
+  dataFormatada: string;
+  turno: string;
+  formaPagamento: string;
+}
+
+export async function notificarAgendamentoTiTelegram(
+  payload: TiSchedulingTelegramPayload
+): Promise<boolean> {
+  const siteOrigin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "";
+
+  const lines: string[] = [
+    `📱 <b>AGENDAMENTO DE TI — Pedido #${escapeTelegramHtml(payload.orderCode)}</b>`,
+    "",
+    `👤 <b>Cliente:</b> ${escapeTelegramHtml(payload.clienteNome || "Cliente")}`,
+  ];
+
+  if (payload.clienteTelefone?.trim()) {
+    lines.push(
+      `📞 <b>WhatsApp:</b> ${escapeTelegramHtml(payload.clienteTelefone.trim())}`
+    );
+  }
+
+  lines.push("", "💻 <b>Serviço(s):</b>");
+  if (Array.isArray(payload.itens) && payload.itens.length > 0) {
+    payload.itens.forEach((item, index) => {
+      lines.push(
+        `${index + 1}. <b>${item.quantidade}x ${escapeTelegramHtml(item.nome)}</b> — ${escapeTelegramHtml(formatBRL(item.subtotal))}`
+      );
+    });
+  } else {
+    lines.push("• Serviço de Formatação & TI");
+  }
+
+  lines.push(
+    "",
+    `🚚 <b>Modalidade:</b> ${escapeTelegramHtml(payload.modalidade)}`,
+    `📅 <b>Data / Turno agendado:</b> ${escapeTelegramHtml(payload.dataFormatada)} · ${escapeTelegramHtml(payload.turno)}`,
+    `💳 <b>Forma de Pagamento:</b> ${escapeTelegramHtml(payload.formaPagamento)}`,
+    "📌 <b>Status:</b> Envio do aparelho OK / Agendado"
+  );
+
+  const replyMarkup =
+    siteOrigin && /^https?:\/\//i.test(siteOrigin)
+      ? {
+          inline_keyboard: [
+            [
+              {
+                text: "Gerenciar Pedido no Painel",
+                url: siteOrigin,
+              },
+            ],
+          ],
+        }
+      : undefined;
+
+  return sendTelegramMessage(lines.join("\n"), { replyMarkup });
+}

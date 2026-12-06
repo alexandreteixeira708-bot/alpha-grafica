@@ -17,6 +17,7 @@ import {
   PlayCircle,
   ShieldCheck,
   Laptop,
+  Trash2,
 } from "lucide-react";
 import { formatBRL } from "../data/catalog";
 import {
@@ -25,10 +26,12 @@ import {
   OrderPaymentStatus,
   PedidoRecord,
   formatWhatsAppDirectLink,
+  getEffectiveOrderStatus,
   getOrderStatusDisplayLabel,
+  getOrderStatusSlug,
   isAdminEmail,
+  isCashPaymentMethod,
   isTiOnlyOrder,
-  normalizeOrderStatus,
   sanitizeCsvCell,
   supabase,
 } from "../lib/supabase";
@@ -72,6 +75,10 @@ export function AdminPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clientSearch, setClientSearch] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [orderToDelete, setOrderToDelete] = useState<PedidoRecord | null>(
+    null
+  );
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
 
   // Uploaded files per order (IndexedDB + local metadata)
   const [orderFilesMap, setOrderFilesMap] = useState<
@@ -232,7 +239,7 @@ export function AdminPanel({
       counts[opt] = 0;
     }
     for (const p of pedidos) {
-      const normalized = normalizeOrderStatus(p.status_pagamento);
+      const normalized = getEffectiveOrderStatus(p);
       counts[normalized] = (counts[normalized] ?? 0) + 1;
     }
     return counts;
@@ -240,9 +247,7 @@ export function AdminPanel({
 
   const filteredPedidos = useMemo(() => {
     if (statusFilter === "Todos") return pedidos;
-    return pedidos.filter(
-      (p) => normalizeOrderStatus(p.status_pagamento) === statusFilter
-    );
+    return pedidos.filter((p) => getEffectiveOrderStatus(p) === statusFilter);
   }, [pedidos, statusFilter]);
 
   const totalRevenue = useMemo(
@@ -258,13 +263,52 @@ export function AdminPanel({
 
   if (!isOpen || !authorized) return null;
 
+  const extractTiScheduleSummary = (pedido: PedidoRecord): string | null => {
+    const obsMatch = (pedido.observacoes ?? "").match(
+      /\[Agendamento TI:\s*([^|]+?)\s*\|\s*Data:\s*([^|]+?)\s*\|\s*Turno:\s*([^\]]+?)\]/
+    );
+    if (obsMatch) {
+      const mode = obsMatch[1].trim().includes("Uber")
+        ? "Uber Moto"
+        : "Unidade Ancuri";
+      return `${mode} em ${obsMatch[2].trim()} (${obsMatch[3].trim()})`;
+    }
+    if (pedido.tipo_entrega_aparelho || pedido.data_agendamento) {
+      const mode = (pedido.tipo_entrega_aparelho ?? "").includes("Uber")
+        ? "Uber Moto"
+        : "Unidade Ancuri";
+      const rawDate = (pedido.data_agendamento ?? "").trim();
+      const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+        ? `${rawDate.slice(8, 10)}/${rawDate.slice(5, 7)}/${rawDate.slice(0, 4)}`
+        : rawDate;
+      return formattedDate ? `${mode} em ${formattedDate}` : mode;
+    }
+    return null;
+  };
+
   const handleStatusChange = async (orderId: string, nextStatus: string) => {
     setUpdatingOrderId(orderId);
     try {
-      const { error } = await supabase
+      const nextSlug = getOrderStatusSlug(nextStatus as OrderPaymentStatus);
+      const payload: Record<string, unknown> = {
+        status_pagamento: nextStatus,
+      };
+      if (nextSlug) {
+        payload.status = nextSlug;
+      }
+
+      let { error } = await supabase
         .from("pedidos")
-        .update({ status_pagamento: nextStatus })
+        .update(payload)
         .eq("id", orderId);
+
+      if (error && nextSlug) {
+        const retry = await supabase
+          .from("pedidos")
+          .update({ status_pagamento: nextStatus })
+          .eq("id", orderId);
+        error = retry.error;
+      }
 
       if (error) {
         setErrorMsg(formatSupabaseError("Falha ao atualizar status", error));
@@ -273,11 +317,40 @@ export function AdminPanel({
 
       setPedidos((prev) =>
         prev.map((p) =>
-          p.id === orderId ? { ...p, status_pagamento: nextStatus } : p
+          p.id === orderId
+            ? {
+                ...p,
+                status_pagamento: nextStatus,
+                ...(nextSlug ? { status: nextSlug } : {}),
+              }
+            : p
         )
       );
     } finally {
       setUpdatingOrderId(null);
+    }
+  };
+
+  const handleConfirmDeleteOrder = async () => {
+    if (!orderToDelete) return;
+    const targetId = orderToDelete.id;
+    setDeletingOrderId(targetId);
+    setErrorMsg(null);
+    try {
+      const { error } = await supabase
+        .from("pedidos")
+        .delete()
+        .eq("id", targetId);
+
+      if (error) {
+        setErrorMsg(formatSupabaseError("Falha ao excluir pedido", error));
+        return;
+      }
+
+      setPedidos((prev) => prev.filter((p) => p.id !== targetId));
+      setOrderToDelete(null);
+    } finally {
+      setDeletingOrderId(null);
     }
   };
 
@@ -636,9 +709,8 @@ export function AdminPanel({
                   const createdLabel = pedido.criado_em
                     ? new Date(pedido.criado_em).toLocaleString("pt-BR")
                     : "";
-                  const normalizedStatus = normalizeOrderStatus(
-                    pedido.status_pagamento
-                  );
+                  const normalizedStatus = getEffectiveOrderStatus(pedido);
+                  const tiScheduleSummary = extractTiScheduleSummary(pedido);
                   const storedFile = orderFilesMap[pedido.id];
                   const localMeta = orderMetaMap[pedido.id];
                   const cloudFileEntries = parseOrderFileEntries(
@@ -656,7 +728,11 @@ export function AdminPanel({
                     isTiOnly &&
                     (normalizedStatus === "Pagamento Aprovado" ||
                       normalizedStatus ===
-                        "Pago • Aguardando Envio de Arquivo/PDF");
+                        "Pago • Aguardando Envio de Arquivo/PDF" ||
+                      normalizedStatus === "Aguardando envio do aparelho" ||
+                      normalizedStatus === "Envio do aparelho OK / Agendado" ||
+                      (normalizedStatus === "Aguardando Pagamento" &&
+                        isCashPaymentMethod(pedido.forma_pagamento)));
 
                   return (
                     <article
@@ -740,6 +816,17 @@ export function AdminPanel({
                             <MessageCircle className="w-4 h-4" />
                             <span>Chamar no WhatsApp</span>
                           </a>
+
+                          <button
+                            type="button"
+                            disabled={deletingOrderId === pedido.id}
+                            onClick={() => setOrderToDelete(pedido)}
+                            aria-label={`Excluir pedido ${code}`}
+                            className="min-h-[42px] inline-flex items-center gap-1.5 rounded-full bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-extrabold px-4 py-2 transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            <span>Excluir</span>
+                          </button>
                         </div>
                       </div>
 
@@ -750,6 +837,7 @@ export function AdminPanel({
                           compact
                           isTiOnly={isTiOnly}
                           paymentMethod={pedido.forma_pagamento}
+                          tiScheduleSummary={tiScheduleSummary}
                         />
                       </div>
 
@@ -759,7 +847,9 @@ export function AdminPanel({
                           <div className="text-xs text-emerald-950 flex items-center gap-2">
                             <Laptop className="w-4 h-4 text-emerald-700 shrink-0" />
                             <p className="font-semibold">
-                              Serviço de TI pago: aguardando entrega do aparelho no Bairro Ancuri ou envio via Uber / 99 Moto.
+                              {tiScheduleSummary
+                                ? `Agendamento TI: ${tiScheduleSummary}.`
+                                : "Serviço de TI: aguardando entrega do aparelho na unidade (Rua Flor de Santana, 1016 — Ancuri, Fortaleza - CE) ou envio via Uber Moto."}
                             </p>
                           </div>
 
@@ -767,7 +857,10 @@ export function AdminPanel({
                             type="button"
                             disabled={updatingOrderId === pedido.id}
                             onClick={() =>
-                              handleStatusChange(pedido.id, "Em Produção")
+                              handleStatusChange(
+                                pedido.id,
+                                "Em manutenção / Formatação"
+                              )
                             }
                             className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold px-4 py-1.5 transition-colors cursor-pointer"
                           >
@@ -777,7 +870,7 @@ export function AdminPanel({
                               <PlayCircle className="w-4 h-4" />
                             )}
                             <span>
-                              Confirmar Recebimento do Aparelho • Iniciar Serviço
+                              Confirmar Recebimento • Iniciar Manutenção / Formatação
                             </span>
                           </button>
                         </div>
@@ -1064,6 +1157,61 @@ export function AdminPanel({
           )}
         </div>
       </div>
+
+      {/* Delete Order Confirmation Modal */}
+      {orderToDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0A1145]/75 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar exclusão do pedido"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white text-[#0A1145] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-[family-name:var(--font-display)] font-extrabold text-lg text-[#0A1145]">
+                  Tem certeza que deseja excluir este pedido?
+                </h3>
+                <p className="text-xs text-[#0A1145]/75 leading-relaxed">
+                  Você está prestes a remover permanentemente o{" "}
+                  <strong>
+                    Pedido #{String(orderToDelete.id).slice(0, 8).toUpperCase()}
+                  </strong>{" "}
+                  de <strong>{orderToDelete.cliente_nome}</strong> (
+                  {formatBRL(Number(orderToDelete.valor_total) || 0)}). Esta ação não pode ser desfeita.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingOrderId === orderToDelete.id}
+                onClick={() => setOrderToDelete(null)}
+                className="min-h-[42px] rounded-full border border-[#0A1145]/20 bg-[#F4F6FA] hover:bg-[#0A1145]/10 px-5 py-2 text-xs font-bold text-[#0A1145] transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deletingOrderId === orderToDelete.id}
+                onClick={handleConfirmDeleteOrder}
+                className="min-h-[42px] inline-flex items-center gap-2 rounded-full bg-red-600 hover:bg-red-700 disabled:opacity-60 px-5 py-2 text-xs font-extrabold text-white transition-colors cursor-pointer"
+              >
+                {deletingOrderId === orderToDelete.id ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
+                <span>Excluir Pedido</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -51,6 +51,9 @@ export type OrderPaymentStatus =
   | "Pago • Aguardando Envio de Arquivo/PDF"
   | "Pago • Em Criação de Arte"
   | "Em Produção"
+  | "Aguardando envio do aparelho"
+  | "Envio do aparelho OK / Agendado"
+  | "Em manutenção / Formatação"
   | "Pronto para Retirada / Entrega"
   | "Concluído"
   | "Expirado";
@@ -61,6 +64,9 @@ export const ORDER_STATUS_OPTIONS: OrderPaymentStatus[] = [
   "Pago • Aguardando Envio de Arquivo/PDF",
   "Pago • Em Criação de Arte",
   "Em Produção",
+  "Aguardando envio do aparelho",
+  "Envio do aparelho OK / Agendado",
+  "Em manutenção / Formatação",
   "Pronto para Retirada / Entrega",
   "Concluído",
   "Expirado",
@@ -76,6 +82,9 @@ export interface PedidoRecord {
   valor_total: number;
   forma_pagamento: string;
   status_pagamento: string;
+  status?: string | null;
+  tipo_entrega_aparelho?: string | null;
+  data_agendamento?: string | null;
   observacoes: string | null;
   pagbank_order_id?: string | null;
   pix_copia_cola?: string | null;
@@ -110,10 +119,73 @@ export function normalizeOrderStatus(rawStatus?: string | null): OrderPaymentSta
   ) {
     return "Em Produção";
   }
+  if (
+    lower === "aguardando_aparelho" ||
+    lower === "aguardando envio do aparelho"
+  ) {
+    return "Aguardando envio do aparelho";
+  }
+  if (
+    lower === "aparelho_agendado" ||
+    lower === "envio do aparelho ok / agendado"
+  ) {
+    return "Envio do aparelho OK / Agendado";
+  }
+  if (
+    lower === "em_manutencao" ||
+    lower === "em manutencao" ||
+    lower === "em manutenção / formatação"
+  ) {
+    return "Em manutenção / Formatação";
+  }
+  if (
+    lower === "pronto_retirada" ||
+    lower === "pronto para retirada / entrega"
+  ) {
+    return "Pronto para Retirada / Entrega";
+  }
+  if (lower === "concluido" || lower === "concluído") {
+    return "Concluído";
+  }
   if (ORDER_STATUS_OPTIONS.includes(value as OrderPaymentStatus)) {
     return value as OrderPaymentStatus;
   }
   return "Aguardando Pagamento";
+}
+
+export function getEffectiveOrderStatus(
+  order: Pick<PedidoRecord, "status_pagamento" | "status">
+): OrderPaymentStatus {
+  const rawStatus = (order.status ?? "").trim();
+  if (rawStatus) {
+    const normalizedFromStatus = normalizeOrderStatus(rawStatus);
+    if (
+      normalizedFromStatus !== "Aguardando Pagamento" ||
+      !order.status_pagamento
+    ) {
+      return normalizedFromStatus;
+    }
+  }
+  return normalizeOrderStatus(order.status_pagamento);
+}
+
+export function getOrderStatusSlug(status: OrderPaymentStatus): string | null {
+  switch (status) {
+    case "Em Produção":
+      return "em_producao";
+    case "Aguardando envio do aparelho":
+      return "aguardando_aparelho";
+    case "Envio do aparelho OK / Agendado":
+      return "aparelho_agendado";
+    case "Em manutenção / Formatação":
+      return "em_manutencao";
+    case "Pronto para Retirada / Entrega":
+      return "pronto_retirada";
+    case "Concluído":
+      return "concluido";
+    default:
+      return null;
+  }
 }
 
 export const CASH_STATUS_DISPLAY_LABEL =
@@ -218,8 +290,29 @@ export function buildDirectPrintUploadWhatsAppMessage(params: {
 export function buildTiOrderWhatsAppMessage(params: {
   orderCode: string;
   itemsSummary: string;
+  formaPagamento?: string | null;
+  isPaid?: boolean;
+  modalidade?: string | null;
+  dataAgendamento?: string | null;
+  turnoAgendamento?: string | null;
 }): string {
-  return `Olá, Alpha Gráfica! Meu pedido de Formatação & TI #${params.orderCode} (${params.itemsSummary}) já está PAGO. Gostaria de agendar a entrega do aparelho no Bairro Ancuri ou combinar o envio via Uber / 99 Moto.`;
+  const isCash = isCashPaymentMethod(params.formaPagamento);
+  const schedulePart =
+    params.modalidade && params.dataAgendamento
+      ? ` Agendamento escolhido: ${params.modalidade} em ${params.dataAgendamento}${
+          params.turnoAgendamento ? ` (${params.turnoAgendamento})` : ""
+        }.`
+      : "";
+
+  if (isCash) {
+    return `Olá, Alpha Gráfica! Fiz o pedido #${params.orderCode} de Informática/TI (${params.itemsSummary}) com pagamento em dinheiro na entrega/retirada e gostaria de confirmar o envio do aparelho.${schedulePart}`;
+  }
+
+  if (params.isPaid) {
+    return `Olá, Alpha Gráfica! Meu pedido de Formatação & TI #${params.orderCode} (${params.itemsSummary}) já está PAGO. Gostaria de confirmar a entrega do aparelho na unidade (Rua Flor de Santana, 1016 — Ancuri, Fortaleza - CE) ou envio via Uber Moto.${schedulePart}`;
+  }
+
+  return `Olá, Alpha Gráfica! Fiz o pedido #${params.orderCode} de Formatação & TI (${params.itemsSummary}) e gostaria de confirmar o envio do aparelho (Rua Flor de Santana, 1016 — Ancuri, Fortaleza - CE ou Uber Moto).${schedulePart}`;
 }
 
 export function maskBrazilianPhone(raw: string): string {

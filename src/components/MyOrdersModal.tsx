@@ -26,6 +26,7 @@ import {
   PedidoRecord,
   buildTiOrderWhatsAppMessage,
   computeApprovedOrderStatus,
+  getEffectiveOrderStatus,
   getOrderStatusDisplayLabel,
   isCashPaymentMethod,
   isTiOnlyOrder,
@@ -69,6 +70,29 @@ function formatCountdown(msLeft: number): string {
   const min = Math.floor(totalSec / 60);
   const sec = totalSec % 60;
   return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+}
+
+function extractTiScheduleSummary(order: PedidoRecord): string | null {
+  const obsMatch = (order.observacoes ?? "").match(
+    /\[Agendamento TI:\s*([^|]+?)\s*\|\s*Data:\s*([^|]+?)\s*\|\s*Turno:\s*([^\]]+?)\]/
+  );
+  if (obsMatch) {
+    const mode = obsMatch[1].trim().includes("Uber")
+      ? "Uber Moto"
+      : "Unidade Ancuri";
+    return `${mode} em ${obsMatch[2].trim()} (${obsMatch[3].trim()})`;
+  }
+  if (order.tipo_entrega_aparelho || order.data_agendamento) {
+    const mode = (order.tipo_entrega_aparelho ?? "").includes("Uber")
+      ? "Uber Moto"
+      : "Unidade Ancuri";
+    const rawDate = (order.data_agendamento ?? "").trim();
+    const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+      ? `${rawDate.slice(8, 10)}/${rawDate.slice(5, 7)}/${rawDate.slice(0, 4)}`
+      : rawDate;
+    return formattedDate ? `${mode} em ${formattedDate}` : mode;
+  }
+  return null;
 }
 
 export function MyOrdersModal({
@@ -628,9 +652,8 @@ export function MyOrdersModal({
                       })
                     : "";
                   const items = Array.isArray(order.itens) ? order.itens : [];
-                  const normalizedStatus = normalizeOrderStatus(
-                    order.status_pagamento
-                  );
+                  const normalizedStatus = getEffectiveOrderStatus(order);
+                  const tiScheduleSummary = extractTiScheduleSummary(order);
                   const isCashOrder = isCashPaymentMethod(order.forma_pagamento);
                   const statusDisplayLabel = getOrderStatusDisplayLabel(
                     normalizedStatus,
@@ -647,8 +670,11 @@ export function MyOrdersModal({
                     pixExpiresMs !== null ? Math.max(0, pixExpiresMs - nowMs) : null;
                   const isTiOnly = isTiOnlyOrder(items);
                   const isTiPaid =
-                    isTiOnly &&
+                    !isCashOrder &&
                     normalizedStatus !== "Aguardando Pagamento" &&
+                    normalizedStatus !== "Expirado";
+                  const showTiBanner =
+                    isTiOnly &&
                     normalizedStatus !== "Expirado" &&
                     normalizedStatus !== "Concluído";
                   const isAwaitingUpload =
@@ -698,6 +724,8 @@ export function MyOrdersModal({
                           compact
                           isTiOnly={isTiOnly}
                           paymentMethod={order.forma_pagamento}
+                          paymentConfirmed={isTiOnly ? isTiPaid : undefined}
+                          tiScheduleSummary={tiScheduleSummary}
                         />
                       </div>
 
@@ -768,18 +796,25 @@ export function MyOrdersModal({
                         </div>
                       )}
 
-                      {/* TI-Only Post-Payment Scheduling Banner (No file upload required) */}
-                      {isTiPaid && (
+                      {/* TI-Only Scheduling / Delivery Banner (No file upload required) */}
+                      {showTiBanner && (
                         <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="text-xs space-y-1 min-w-0 text-emerald-950">
                             <p className="font-extrabold flex items-center gap-1.5 text-emerald-900">
                               <Laptop className="w-4 h-4 text-emerald-700 shrink-0" />
                               <span>
-                                Pedido confirmado! Não precisa enviar arquivo no site.
+                                {tiScheduleSummary
+                                  ? `Agendamento registrado: ${tiScheduleSummary}`
+                                  : "Pedido de Formatação & TI — não precisa enviar arquivo."}
                               </span>
                             </p>
                             <p className="text-[11px] text-emerald-900/85 leading-relaxed">
-                              Para iniciar sua formatação, combine pelo WhatsApp a entrega do aparelho na loja (<strong>Bairro Ancuri — Rua Flor de Santana, 1016</strong>) ou envie via <strong>Uber / 99 Moto</strong> informando o número do pedido <strong>#{code}</strong>.
+                              Entregue o aparelho na unidade{" "}
+                              <strong>
+                                Rua Flor de Santana, 1016 — Ancuri, Fortaleza – CE
+                              </strong>{" "}
+                              ou envie via <strong>Uber Moto</strong> informando o número do pedido{" "}
+                              <strong>#{code}</strong>.
                             </p>
                           </div>
                           <a
@@ -787,6 +822,8 @@ export function MyOrdersModal({
                               buildTiOrderWhatsAppMessage({
                                 orderCode: code,
                                 itemsSummary: summarizeOrderItems(items),
+                                formaPagamento: order.forma_pagamento,
+                                isPaid: isTiPaid,
                               })
                             )}
                             target="_blank"
