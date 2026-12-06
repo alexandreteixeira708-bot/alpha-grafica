@@ -19,6 +19,7 @@ import {
   isAllowedUploadFile,
 } from "../lib/pagbank";
 import {
+  OrderPaymentStatus,
   PedidoRecord,
   WHATSAPP_LOJA,
   buildDirectPrintUploadWhatsAppMessage,
@@ -44,7 +45,8 @@ export interface OrderFileUploadPanelProps {
   onFileDispatched?: (
     orderId: string,
     fileName: string,
-    fileUrl?: string
+    fileUrl?: string,
+    nextStatus?: OrderPaymentStatus
   ) => void;
 }
 
@@ -134,20 +136,30 @@ export function OrderFileUploadPanel({
     setErrorMsg(null);
 
     try {
-      const uploaded = await uploadArquivoClienteStorage(orderId, selectedFile);
+      const uploaded = await uploadArquivoClienteStorage(orderId, selectedFile, {
+        advanceToProduction: true,
+      });
+      const resolvedNextStatus: OrderPaymentStatus =
+        uploaded.nextStatus ?? "Em Produção";
+
       setSavedFileName(uploaded.arquivoNome);
       setSavedFileSize(selectedFile.size);
       setSavedFileUrl(uploaded.arquivoUrl);
       setSelectedFile(null);
       setSentSuccess(true);
 
-      await notificarArquivoEnviadoDono(
-        orderId,
-        uploaded.arquivoUrl,
-        orderData
-      );
+      await notificarArquivoEnviadoDono(orderId, uploaded.arquivoUrl, {
+        ...(orderData ?? {}),
+        arquivo_nome: uploaded.arquivoNome,
+        status_pagamento: resolvedNextStatus,
+      });
 
-      onFileDispatched?.(orderId, uploaded.arquivoNome, uploaded.arquivoUrl);
+      onFileDispatched?.(
+        orderId,
+        uploaded.arquivoNome,
+        uploaded.arquivoUrl,
+        resolvedNextStatus
+      );
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error
@@ -179,7 +191,11 @@ export function OrderFileUploadPanel({
       let uploadedFileName = savedFileName;
 
       if (selectedFile) {
-        const uploaded = await uploadArquivoClienteStorage(orderId, selectedFile);
+        const uploaded = await uploadArquivoClienteStorage(
+          orderId,
+          selectedFile,
+          { advanceToProduction: false }
+        );
         optionalLink = uploaded.arquivoUrl;
         uploadedFileName = uploaded.arquivoNome;
         setSavedFileName(uploaded.arquivoNome);
@@ -418,7 +434,10 @@ export function OrderFileUploadPanel({
         <div className="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-3.5 space-y-2.5">
           <div className="flex items-start gap-2 text-xs font-extrabold text-emerald-900">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <span>Arquivo enviado com sucesso para nossa equipe!</span>
+            <span>
+              Arquivo recebido! Seu pedido entrou automaticamente{" "}
+              <strong>Em Produção</strong>.
+            </span>
           </div>
 
           <div className="rounded-xl bg-white border border-emerald-200 p-2.5 flex items-center justify-between gap-2">
@@ -667,7 +686,8 @@ interface OrderFileUploadModalProps {
   onFileDispatched?: (
     orderId: string,
     fileName: string,
-    fileUrl?: string
+    fileUrl?: string,
+    nextStatus?: OrderPaymentStatus
   ) => void;
 }
 

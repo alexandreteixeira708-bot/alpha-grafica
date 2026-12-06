@@ -13,7 +13,10 @@ import {
   saveOrderFile,
   saveOrderLocalMeta,
 } from "../lib/pagbank";
-import { sendTelegramMessage } from "./telegramService";
+import {
+  notificarArquivoEmProducaoTelegram,
+  sendTelegramMessage,
+} from "./telegramService";
 
 // =============================================================================
 // SERVIÇO DE COBRANÇA, VERIFICAÇÃO REALTIME E UPLOAD — ALPHA GRÁFICA
@@ -567,6 +570,7 @@ export async function verificarStatusPagamentoPagBank(
 export interface UploadOrderFileResult {
   arquivoUrl: string;
   arquivoNome: string;
+  nextStatus?: OrderPaymentStatus;
 }
 
 function sanitizeStorageFileName(fileName: string): string {
@@ -580,11 +584,13 @@ function sanitizeStorageFileName(fileName: string): string {
 
 /**
  * Faz o upload real do arquivo do cliente para o bucket `arquivos-clientes`
- * do Supabase Storage e atualiza a linha do pedido com `arquivo_url` e `arquivo_nome`.
+ * do Supabase Storage e atualiza a linha do pedido com `arquivo_url`, `arquivo_nome`
+ * e status para "Em Produção" (`em_producao`) quando aplicável.
  */
 export async function uploadArquivoClienteStorage(
   orderId: string,
-  file: File
+  file: File,
+  options?: { advanceToProduction?: boolean }
 ): Promise<UploadOrderFileResult> {
   const cleanOrderId = orderId.replace(/[^a-zA-Z0-9_-]/g, "");
   if (!cleanOrderId) {
@@ -617,13 +623,44 @@ export async function uploadArquivoClienteStorage(
     throw new Error("Não foi possível obter a URL pública segura do arquivo.");
   }
 
-  const { error: updateError } = await supabase
-    .from("pedidos")
-    .update({
-      arquivo_url: publicUrl,
-      arquivo_nome: file.name,
-    })
-    .eq("id", orderId);
+  const shouldAdvance = options?.advanceToProduction !== false;
+  let updateError: { message: string } | null = null;
+
+  if (shouldAdvance) {
+    // Atualiza arquivo_url, arquivo_nome e avança para "Em Produção" (tentando também coluna `status = "em_producao"` caso exista)
+    const primaryRes = await supabase
+      .from("pedidos")
+      .update({
+        arquivo_url: publicUrl,
+        arquivo_nome: file.name,
+        status_pagamento: "Em Produção" as OrderPaymentStatus,
+        status: "em_producao",
+      })
+      .eq("id", orderId);
+
+    updateError = primaryRes.error;
+
+    if (updateError) {
+      const fallbackRes = await supabase
+        .from("pedidos")
+        .update({
+          arquivo_url: publicUrl,
+          arquivo_nome: file.name,
+          status_pagamento: "Em Produção" as OrderPaymentStatus,
+        })
+        .eq("id", orderId);
+      updateError = fallbackRes.error;
+    }
+  } else {
+    const refRes = await supabase
+      .from("pedidos")
+      .update({
+        arquivo_url: publicUrl,
+        arquivo_nome: file.name,
+      })
+      .eq("id", orderId);
+    updateError = refRes.error;
+  }
 
   if (updateError) {
     throw new Error(
@@ -642,12 +679,13 @@ export async function uploadArquivoClienteStorage(
   return {
     arquivoUrl: publicUrl,
     arquivoNome: file.name,
+    nextStatus: shouldAdvance ? "Em Produção" : undefined,
   };
 }
 
 /**
  * Chama a Edge Function `notificar-whatsapp-dono` com `tipo: 'ARQUIVO_ENVIADO'`
- * para entregar o arquivo real e os dados do pedido no Telegram do administrador.
+ * e envia notificação imediata via Bot do Telegram com link direto do arquivo e botão de painel.
  */
 export async function notificarArquivoEnviadoDono(
   orderId: string,
@@ -679,29 +717,40 @@ export async function notificarArquivoEnviadoDono(
     // Use fallbackPedido when read fails
   }
 
-  try {
-    const { error: fnError } = await supabase.functions.invoke(
-      "notificar-whatsapp-dono",
-      {
+  const shortId = String(orderId).slice(0, 8).toUpperCase();
+  const resolvedItems = Array.isArray(resolvedPedido.itens)
+    ? (resolvedPedido.itens as PedidoItemRecord[])
+    : [];
+  const resolvedFileName =
+    (typeof resolvedPedido.arquivo_nome === "string" &&
+      resolvedPedido.arquivo_nome.trim()) ||
+    "arquivo_pedido";
+
+  await Promise.allSettled([
+    supabase.functions
+      .invoke("notificar-whatsapp-dono", {
         body: {
           tipo: "ARQUIVO_ENVIADO",
           pedido: resolvedPedido,
           link_arquivo: linkArquivo,
         },
-      }
-    );
-
-    if (fnError) {
-      throw fnError;
-    }
-  } catch (err) {
-    console.error("Erro ao notificar envio de arquivo via Edge Function:", err);
-    const shortId = String(orderId).slice(0, 8).toUpperCase();
-    const safeUrl = linkArquivo.replace(/&/g, "&amp;");
-    await sendTelegramMessage(
-      `📎 <b>ARQUIVO ENVIADO #${shortId}</b>\nCliente: ${resolvedPedido.cliente_nome ?? "Cliente"}\nArquivo: ${safeUrl}`
-    );
-  }
+      })
+      .then(({ error: fnError }) => {
+        if (fnError) {
+          console.error(
+            "Erro ao notificar envio de arquivo via Edge Function:",
+            fnError
+          );
+        }
+      }),
+    notificarArquivoEmProducaoTelegram({
+      orderCode: shortId,
+      clienteNome: resolvedPedido.cliente_nome ?? "Cliente",
+      itens: resolvedItems,
+      arquivoNome: resolvedFileName,
+      arquivoUrl: linkArquivo,
+    }),
+  ]);
 }
 
 /**

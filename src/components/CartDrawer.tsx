@@ -216,6 +216,7 @@ export function CartDrawer({
   const [confirmedPaymentLabel, setConfirmedPaymentLabel] = useState("");
   const [confirmedStatus, setConfirmedStatus] =
     useState<OrderPaymentStatus>("Aguardando Pagamento");
+  const [confirmedPixPaid, setConfirmedPixPaid] = useState(false);
   const [confirmedRequiresUpload, setConfirmedRequiresUpload] = useState(false);
   const [confirmedNeedsArtCreation, setConfirmedNeedsArtCreation] =
     useState(false);
@@ -264,6 +265,7 @@ export function CartDrawer({
     setConfirmedWaUrl("");
     setConfirmedPaymentLabel("");
     setConfirmedStatus("Aguardando Pagamento");
+    setConfirmedPixPaid(false);
     setConfirmedRequiresUpload(false);
     setConfirmedNeedsArtCreation(false);
     setConfirmedIsTiOnly(false);
@@ -377,7 +379,8 @@ export function CartDrawer({
     const trackingConfirmedPix =
       isOpen &&
       step === "confirmed" &&
-      confirmedStatus === "Aguardando Pagamento" &&
+      !confirmedPixPaid &&
+      confirmedStatus !== "Expirado" &&
       confirmedPaymentLabel.toLowerCase().includes("pix");
 
     if (!trackingPixCheckout && !trackingConfirmedPix) return;
@@ -397,6 +400,7 @@ export function CartDrawer({
     isOpen,
     step,
     paymentMethod,
+    confirmedPixPaid,
     confirmedStatus,
     confirmedPaymentLabel,
     pixExpiresAtMs,
@@ -407,7 +411,8 @@ export function CartDrawer({
     if (
       !isOpen ||
       step !== "confirmed" ||
-      confirmedStatus !== "Aguardando Pagamento" ||
+      confirmedPixPaid ||
+      confirmedStatus === "Expirado" ||
       !confirmedOrderId ||
       !confirmedPaymentLabel.toLowerCase().includes("pix")
     ) {
@@ -430,7 +435,14 @@ export function CartDrawer({
           ? "Pagamento Aprovado"
           : rawNextStatus
       ) as OrderPaymentStatus;
-      setConfirmedStatus(nextStatus);
+      setConfirmedPixPaid(true);
+      setConfirmedStatus((prev) =>
+        prev === "Em Produção" ||
+        prev === "Pronto para Retirada / Entrega" ||
+        prev === "Concluído"
+          ? prev
+          : nextStatus
+      );
       if (tiOnly) {
         setConfirmedIsTiOnly(true);
         setConfirmedRequiresUpload(false);
@@ -506,6 +518,7 @@ export function CartDrawer({
   }, [
     isOpen,
     step,
+    confirmedPixPaid,
     confirmedStatus,
     confirmedOrderId,
     confirmedPagBankOrderId,
@@ -607,7 +620,8 @@ export function CartDrawer({
 
   const pixExpired =
     step === "confirmed" &&
-    confirmedStatus === "Aguardando Pagamento" &&
+    !confirmedPixPaid &&
+    confirmedStatus !== "Expirado" &&
     confirmedPaymentLabel.toLowerCase().includes("pix") &&
     pixSecondsLeft <= 0;
   const pixTimerFormatted = `${String(Math.floor(pixSecondsLeft / 60)).padStart(
@@ -622,7 +636,8 @@ export function CartDrawer({
     if (
       isOpen &&
       step === "confirmed" &&
-      confirmedStatus === "Aguardando Pagamento" &&
+      !confirmedPixPaid &&
+      confirmedStatus !== "Expirado" &&
       confirmedPaymentLabel.toLowerCase().includes("pix") &&
       !confirmedQrCodeImg &&
       !pixExpired &&
@@ -648,6 +663,7 @@ export function CartDrawer({
   }, [
     isOpen,
     step,
+    confirmedPixPaid,
     confirmedStatus,
     confirmedPaymentLabel,
     confirmedQrCodeImg,
@@ -712,15 +728,23 @@ export function CartDrawer({
         pagbankOrderId: confirmedPagBankOrderId,
       });
       if (result.state === "PAID") {
+        setConfirmedPixPaid(true);
         const snapshotItems = Array.isArray(confirmedOrderSnapshot?.itens)
           ? confirmedOrderSnapshot.itens
           : [];
         const tiOnly = confirmedIsTiOnly || isTiOnlyOrder(snapshotItems);
-        setConfirmedStatus(
+        const resolvedNext = (
           tiOnly &&
-            result.statusPagamento === "Pago • Aguardando Envio de Arquivo/PDF"
+          result.statusPagamento === "Pago • Aguardando Envio de Arquivo/PDF"
             ? "Pagamento Aprovado"
             : result.statusPagamento
+        ) as OrderPaymentStatus;
+        setConfirmedStatus((prev) =>
+          prev === "Em Produção" ||
+          prev === "Pronto para Retirada / Entrega" ||
+          prev === "Concluído"
+            ? prev
+            : resolvedNext
         );
         if (tiOnly) {
           setConfirmedIsTiOnly(true);
@@ -1224,6 +1248,11 @@ export function CartDrawer({
       setConfirmedWaUrl(waUrl);
       setConfirmedPaymentLabel(formaPagamentoLabel);
       setConfirmedStatus(statusPagamentoFinal);
+      setConfirmedPixPaid(
+        paymentMethod === "pix"
+          ? statusPagamentoFinal !== "Aguardando Pagamento"
+          : true
+      );
       setConfirmedIsTiOnly(tiOnlyOrder);
       setConfirmedRequiresUpload(!tiOnlyOrder && !needsArtCreation);
       setConfirmedNeedsArtCreation(needsArtCreation);
@@ -2360,13 +2389,15 @@ export function CartDrawer({
                 {confirmedPagBankOrderId ? ` · PagBank` : ""}
               </p>
               <h3 className="font-[family-name:var(--font-display)] font-extrabold text-2xl text-[#0A1145]">
-                {confirmedStatus === "Aguardando Pagamento"
-                  ? confirmedPaymentLabel.toLowerCase().includes("pix")
-                    ? "Pague via Pix PagBank"
-                    : "Pedido Registrado!"
-                  : confirmedStatus === "Expirado"
-                    ? "Pix Expirado"
-                    : "Pagamento Aprovado!"}
+                {confirmedStatus === "Em Produção"
+                  ? "Pedido em Produção!"
+                  : confirmedStatus === "Aguardando Pagamento"
+                    ? confirmedPaymentLabel.toLowerCase().includes("pix")
+                      ? "Pague via Pix PagBank"
+                      : "Pedido Registrado!"
+                    : confirmedStatus === "Expirado"
+                      ? "Pix Expirado"
+                      : "Pagamento Aprovado!"}
               </h3>
               <span
                 className={`inline-block rounded-full px-3 py-1 text-xs font-extrabold ${
@@ -2376,7 +2407,9 @@ export function CartDrawer({
                       : "bg-amber-100 text-amber-900"
                     : confirmedStatus === "Expirado"
                       ? "bg-red-100 text-red-700"
-                      : "bg-emerald-100 text-emerald-800"
+                      : confirmedStatus === "Em Produção"
+                        ? "bg-blue-100 text-blue-800"
+                        : "bg-emerald-100 text-emerald-800"
                 }`}
               >
                 {getOrderStatusDisplayLabel(
@@ -2400,6 +2433,7 @@ export function CartDrawer({
                 compact
                 isTiOnly={confirmedIsTiOnly}
                 paymentMethod={confirmedPaymentLabel}
+                paymentConfirmed={confirmedPixPaid}
               />
             </div>
 
@@ -2476,15 +2510,29 @@ export function CartDrawer({
                   orderData={confirmedOrderSnapshot ?? undefined}
                   initialFileUrl={confirmedUploadedFileUrl}
                   initialFileName={confirmedUploadedFileName}
-                  onFileDispatched={(_, fileName, fileUrl) => {
+                  onFileDispatched={(_, fileName, fileUrl, nextStatus) => {
                     setConfirmedUploadedFileName(fileName);
                     if (fileUrl) setConfirmedUploadedFileUrl(fileUrl);
+                    if (nextStatus) {
+                      setConfirmedStatus(nextStatus);
+                      setConfirmedOrderSnapshot((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              arquivo_nome: fileName,
+                              arquivo_url: fileUrl ?? prev.arquivo_url,
+                              status_pagamento: nextStatus,
+                            }
+                          : prev
+                      );
+                    }
                   }}
                 />
               ))}
 
             {/* Bloco Pix Dinâmico PagBank + Cronômetro 20:00 + Realtime */}
-            {confirmedStatus === "Aguardando Pagamento" &&
+            {!confirmedPixPaid &&
+              confirmedStatus !== "Expirado" &&
               confirmedPaymentLabel.toLowerCase().includes("pix") && (
                 <div className="w-full max-w-sm rounded-2xl bg-white border border-[#0A1145]/12 p-4 space-y-3 shadow-sm">
                   <div className="flex items-center justify-between gap-2 text-xs">

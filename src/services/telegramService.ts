@@ -17,28 +17,47 @@ function getTelegramCredentials(): { token: string; chatId: string } | null {
   return { token, chatId };
 }
 
-export async function sendTelegramMessage(htmlText: string): Promise<boolean> {
+export interface TelegramSendOptions {
+  replyMarkup?: Record<string, unknown>;
+}
+
+export async function sendTelegramMessage(
+  htmlText: string,
+  options?: TelegramSendOptions
+): Promise<boolean> {
   const creds = getTelegramCredentials();
   if (!creds) {
     return false;
   }
 
+  const endpoint = `https://api.telegram.org/bot${encodeURIComponent(creds.token)}/sendMessage`;
+
+  const postPayload = async (withMarkup: boolean) => {
+    const body: Record<string, unknown> = {
+      chat_id: creds.chatId,
+      text: htmlText,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    };
+    if (withMarkup && options?.replyMarkup) {
+      body.reply_markup = options.replyMarkup;
+    }
+
+    return fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  };
+
   try {
-    const response = await fetch(
-      `https://api.telegram.org/bot${encodeURIComponent(creds.token)}/sendMessage`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          chat_id: creds.chatId,
-          text: htmlText,
-          parse_mode: "HTML",
-          disable_web_page_preview: true,
-        }),
-      }
-    );
+    let response = await postPayload(Boolean(options?.replyMarkup));
+
+    if (!response.ok && options?.replyMarkup) {
+      response = await postPayload(false);
+    }
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => "");
@@ -119,4 +138,68 @@ export async function notificarPedidoDinheiroTelegram(
   }
 
   return sendTelegramMessage(lines.join("\n"));
+}
+
+export interface FileInProductionTelegramPayload {
+  orderCode: string;
+  clienteNome: string;
+  itens: PedidoItemRecord[];
+  arquivoNome: string;
+  arquivoUrl: string;
+}
+
+export async function notificarArquivoEmProducaoTelegram(
+  payload: FileInProductionTelegramPayload
+): Promise<boolean> {
+  const siteOrigin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "";
+
+  const lines: string[] = [
+    `🖨️ <b>ARQUIVO RECEBIDO — Pedido #${escapeTelegramHtml(payload.orderCode)} entrou EM PRODUÇÃO!</b>`,
+    "",
+    `👤 <b>Cliente:</b> ${escapeTelegramHtml(payload.clienteNome || "Cliente")}`,
+    "",
+    "🛒 <b>Itens do Pedido:</b>",
+  ];
+
+  if (Array.isArray(payload.itens) && payload.itens.length > 0) {
+    payload.itens.forEach((item, index) => {
+      lines.push(
+        `${index + 1}. <b>${item.quantidade}x ${escapeTelegramHtml(item.nome)}</b> — ${escapeTelegramHtml(formatBRL(item.subtotal))}`
+      );
+    });
+  } else {
+    lines.push("• Itens gráficos do pedido");
+  }
+
+  lines.push(
+    "",
+    `📄 <b>Arquivo:</b> ${escapeTelegramHtml(payload.arquivoNome)}`,
+    `🔗 <b>Baixar e imprimir agora:</b> ${escapeTelegramHtml(payload.arquivoUrl)}`
+  );
+
+  if (siteOrigin) {
+    lines.push(
+      "",
+      `⚡ <i>Ao finalizar, abra o painel do site para marcar "Pronto p/ Retirada" ou "Concluído".</i>`
+    );
+  }
+
+  const replyMarkup =
+    siteOrigin && /^https?:\/\//i.test(siteOrigin)
+      ? {
+          inline_keyboard: [
+            [
+              {
+                text: "Abrir Painel / Atualizar Status",
+                url: siteOrigin,
+              },
+            ],
+          ],
+        }
+      : undefined;
+
+  return sendTelegramMessage(lines.join("\n"), { replyMarkup });
 }

@@ -1183,7 +1183,7 @@ export function MyOrdersModal({
             setUploadModalOrder(null);
             setOrderMetaMap(getAllOrderLocalMeta());
           }}
-          onFileDispatched={(oid, fileName, fileUrl) => {
+          onFileDispatched={(oid, fileName, fileUrl, nextStatus) => {
             setOrderMetaMap(getAllOrderLocalMeta());
             setOrders((prev) =>
               prev.map((o) =>
@@ -1192,6 +1192,7 @@ export function MyOrdersModal({
                       ...o,
                       arquivo_nome: fileName,
                       arquivo_url: fileUrl ?? o.arquivo_url,
+                      status_pagamento: nextStatus ?? o.status_pagamento,
                     }
                   : o
               )

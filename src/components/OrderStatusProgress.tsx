@@ -11,6 +11,7 @@ interface OrderStatusProgressProps {
   compact?: boolean;
   isTiOnly?: boolean;
   paymentMethod?: string | null;
+  paymentConfirmed?: boolean;
 }
 
 export function getStatusBadgeClasses(
@@ -48,10 +49,11 @@ export function OrderStatusProgress({
   compact = false,
   isTiOnly = false,
   paymentMethod = null,
+  paymentConfirmed,
 }: OrderStatusProgressProps) {
   const status: OrderPaymentStatus = normalizeOrderStatus(rawStatus);
-  const isCashRegistered =
-    status === "Aguardando Pagamento" && isCashPaymentMethod(paymentMethod);
+  const isCash = isCashPaymentMethod(paymentMethod);
+  const isCashRegistered = status === "Aguardando Pagamento" && isCash;
 
   if (status === "Expirado") {
     return (
@@ -65,6 +67,7 @@ export function OrderStatusProgress({
   }
 
   const isCreationBranch = !isTiOnly && status === "Pago • Em Criação de Arte";
+  const showRegisteredLabel = isCash || paymentConfirmed === false;
 
   const steps: {
     key: string;
@@ -78,12 +81,16 @@ export function OrderStatusProgress({
         ? CASH_STATUS_DISPLAY_LABEL
         : status === "Aguardando Pagamento"
           ? "Aguardando Pagamento"
-          : "Pagamento Aprovado",
+          : showRegisteredLabel
+            ? "Pedido Registrado"
+            : "Pagamento Aprovado",
       shortLabel: isCashRegistered
         ? "Na retirada"
         : status === "Aguardando Pagamento"
           ? "Pagamento"
-          : "Pago",
+          : showRegisteredLabel
+            ? "Registrado"
+            : "Pago",
       icon: isCashRegistered
         ? Banknote
         : status === "Aguardando Pagamento"
@@ -146,6 +153,7 @@ export function OrderStatusProgress({
             (index === 0 && status !== "Aguardando Pagamento") ||
             (index === 4 && status === "Concluído");
           const isCurrent = index === activeIndex;
+          const DisplayIcon = isCompleted ? Check : Icon;
 
           return (
             <div key={step.key} className="flex flex-col items-center text-center">
@@ -168,7 +176,7 @@ export function OrderStatusProgress({
                         : "bg-white border-[#0A1145]/20 text-[#0A1145]/40"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <DisplayIcon className="w-3.5 h-3.5" />
                 </div>
                 <div
                   className={`h-0.5 flex-1 ${

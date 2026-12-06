@@ -102,6 +102,14 @@ export function normalizeOrderStatus(rawStatus?: string | null): OrderPaymentSta
   if (value === "Pago") {
     return "Pagamento Aprovado";
   }
+  const lower = value.toLowerCase();
+  if (
+    lower === "em_producao" ||
+    lower === "em producao" ||
+    lower === "em produção"
+  ) {
+    return "Em Produção";
+  }
   if (ORDER_STATUS_OPTIONS.includes(value as OrderPaymentStatus)) {
     return value as OrderPaymentStatus;
   }
