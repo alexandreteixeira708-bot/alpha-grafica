@@ -33,7 +33,7 @@ export interface SavedCardToken {
   last4: string;
   holderName: string;
   expiry: string; // MM/AA
-  maskedToken: string; // Ex.: "PBK_TOK_••••4242"
+  maskedToken: string; pagbankCardId?: string; // Ex.: "PBK_TOK_••••4242"
   isDefault: boolean;
   createdAt: string;
 }
@@ -298,7 +298,7 @@ export function getSavedCards(userId: string): SavedCardToken[] {
         typeof item?.id === "string" &&
         typeof item?.last4 === "string" &&
         typeof item?.holderName === "string" &&
-        typeof item?.expiry === "string"
+        typeof item?.expiry === "string" && typeof item?.pagbankCardId === "string" && item.pagbankCardId.length > 0
     );
   } catch {
     return [];
@@ -323,7 +323,7 @@ export function addSavedCardToken(
     cardNumber: string;
     holderName: string;
     expiry: string;
-    makeDefault?: boolean;
+    makeDefault?: boolean; pagbankCardId: string;
   }
 ): SavedCardToken[] {
   const digits = input.cardNumber.replace(/\D/g, "");
@@ -342,7 +342,7 @@ export function addSavedCardToken(
       .toString(36)
       .slice(2, 6)
       .toUpperCase()}`,
-    isDefault: shouldBeDefault,
+    isDefault: shouldBeDefault, pagbankCardId: input.pagbankCardId,
     createdAt: new Date().toISOString(),
   };
 
