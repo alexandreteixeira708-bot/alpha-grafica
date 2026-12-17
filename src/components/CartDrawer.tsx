@@ -186,6 +186,7 @@ export function CartDrawer({
   const [copiedPix, setCopiedPix] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [processingCard, setProcessingCard] = useState(false);
+  const [isAuthenticating3ds, setIsAuthenticating3ds] = useState(false);
   const [checkingPagBank, setCheckingPagBank] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -1114,6 +1115,7 @@ export function CartDrawer({
           );
           return;
         }
+        let authStage = "criacao da sessao de autenticacao do debito";
         setIsAuthenticating3ds(true);
         setProcessingCard(false);
         try {
@@ -1126,6 +1128,7 @@ export function CartDrawer({
             return;
           }
           const phoneDigits = cleanPhone.replace(/[^0-9]/g, "");
+          authStage = "autenticacao do cartao de debito no banco";
           const authResult = await authenticatePagBank3ds({
             session: sessionResult.session,
             environment: sessionResult.environment || "PROD",
@@ -1163,6 +1166,17 @@ export function CartDrawer({
             ...cardInputPayload,
             authentication_id: authResult.authenticationId,
           };
+        } catch (authError) {
+          console.error("[checkout] falha no fluxo 3DS do debito", {
+            etapa: authStage,
+            erro: authError instanceof Error ? authError.name : "desconhecido",
+          });
+          setSubmitError(
+            "Falha na etapa de " +
+              authStage +
+              ". Seu carrinho foi mantido; tente novamente. Se continuar, fale com a loja.",
+          );
+          return;
         } finally {
           setIsAuthenticating3ds(false);
           setProcessingCard(true);
@@ -1502,7 +1516,7 @@ export function CartDrawer({
       onClearCart();
       setStep("confirmed");
     } catch {
-      setSubmitError("Erro inesperado ao confirmar pedido. Tente novamente.");
+      setSubmitError("Falha ao confirmar o pedido na etapa de registro ou cobranca. Seu carrinho foi mantido; tente novamente. Se continuar, fale com a loja.");
     } finally {
       setSubmitting(false);
       setProcessingCard(false);
