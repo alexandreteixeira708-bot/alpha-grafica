@@ -69,7 +69,7 @@ import {
 } from "../lib/pagbank";
 import {
   CreatePagBankChargePedidoPayload,
-  criarCobrancaPagBank,
+  criarCobrancaPagBank,  criptografarCartaoPagBank,
   criarSessao3dsPagbank,
   isSafeHttpOrDataImageUrl,
   verificarStatusPagamentoPagBank,
@@ -1017,16 +1017,31 @@ export function CartDrawer({
               : `Crédito ${installments}x de ${formatBRL(activeCardCalculation.installmentValue)}`
         })`;
         const [expM = "", expY = ""] = newCardExpiry.split("/");
+        let encryptedCard: string;
+        try {
+          encryptedCard = await criptografarCartaoPagBank({
+            holder: newCardHolder.trim().toUpperCase(),
+            number: digits,
+            expMonth: expM,
+            expYear: expY ? `20${expY}` : "",
+            securityCode: cvvDigits,
+          });
+        } catch (error) {
+          setSubmitError(
+            error instanceof Error
+              ? error.message
+              : "Nao foi possivel criptografar o cartao. Confira os dados e tente novamente."
+          );
+          return;
+        }
         cardInputPayload = {
           modality: cardModality,
           installments: cardModality === "debit" ? 1 : installments,
           holder_name: newCardHolder.trim().toUpperCase(),
           last4: digits.slice(-4),
           brand,
-          number: digits, save_card: saveCardForFuture,
-          exp_month: expM,
-          exp_year: expY ? `20${expY}` : "",
-          security_code: cvvDigits,
+          encrypted: encryptedCard,
+          save_card: saveCardForFuture,
         };
       }
     }
