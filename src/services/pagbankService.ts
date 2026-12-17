@@ -186,6 +186,84 @@ function normalizeQrImageCandidate(val: unknown): string | null {
  * Chama a Edge Function `criar-cobranca-pagbank` no Supabase para emitir
  * cobrança Pix dinâmica ou processar Cartão de Crédito/Débito via PagBank.
  */
+declare global {
+  interface Window {
+    PagSeguro?: {
+      encryptCard: (dados: {
+        publicKey: string;
+        holder: string;
+        number: string;
+        expMonth: string;
+        expYear: string;
+        securityCode: string;
+      }) => {
+        encryptedCard?: string;
+        errors?: Array<{ code?: string; message?: string }>;
+      };
+    };
+  }
+}
+
+let pagBankScriptPromise: Promise<void> | null = null;
+
+function carregarBibliotecaPagBank(): Promise<void> {
+  if (window.PagSeguro?.encryptCard) return Promise.resolve();
+  if (!pagBankScriptPromise) {
+    pagBankScriptPromise = new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://assets.pagseguro.com.br/checkout-sdk-js/rc/dist/browser/pagseguro.min.js";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        pagBankScriptPromise = null;
+        reject(new Error("Nao foi possivel carregar a biblioteca de criptografia do PagBank."));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return pagBankScriptPromise;
+}
+
+/**
+ * Criptografa o cartao digitado no navegador com a biblioteca oficial do
+ * PagBank. A chave publica e obtida pela Edge Function (o token do PagBank
+ * nunca vai para o front-end); numero, validade e CVV nao saem do navegador.
+ */
+export async function criptografarCartaoPagBank(dados: {
+  holder: string;
+  number: string;
+  expMonth: string;
+  expYear: string;
+  securityCode: string;
+}): Promise<string> {
+  const { data, error } = await supabase.functions.invoke(
+    "criar-cobranca-pagbank",
+    { body: { acao: "obter_chave_publica" } }
+  );
+  const publicKey =
+    (data as { public_key?: string; publicKey?: string } | null)?.public_key ||
+    (data as { public_key?: string; publicKey?: string } | null)?.publicKey;
+  if (error || !publicKey) {
+    throw new Error("Nao foi possivel obter a chave publica do PagBank para criptografar o cartao.");
+  }
+  await carregarBibliotecaPagBank();
+  const resultado = window.PagSeguro?.encryptCard({
+    publicKey,
+    holder: dados.holder.trim(),
+    number: dados.number.replace(/\D/g, ""),
+    expMonth: dados.expMonth.padStart(2, "0"),
+    expYear: dados.expYear,
+    securityCode: dados.securityCode,
+  });
+  if (!resultado?.encryptedCard) {
+    throw new Error(
+      resultado?.errors?.[0]?.message ||
+        "Nao foi possivel criptografar o cartao. Confira os dados e tente novamente."
+    );
+  }
+  return resultado.encryptedCard;
+}
+
 export async function criarCobrancaPagBank(
   pedido: CreatePagBankChargePedidoPayload
 ): Promise<CreatePagBankChargeResult> {
