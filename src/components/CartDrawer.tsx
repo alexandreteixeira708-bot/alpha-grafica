@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { authenticatePagBank3ds } from "../lib/pagbank3ds";
 import {
   X,
   ShoppingBag,
@@ -69,6 +70,7 @@ import {
 import {
   CreatePagBankChargePedidoPayload,
   criarCobrancaPagBank,
+  criarSessao3dsPagbank,
   isSafeHttpOrDataImageUrl,
   verificarStatusPagamentoPagBank,
 } from "../services/pagbankService";
@@ -1101,6 +1103,71 @@ export function CartDrawer({
         .join(" | ");
 
       const finalAmount = Number(payableTotal.toFixed(2));
+
+      // 3D Secure obrigatorio no debito: autenticar no navegador ANTES de
+      // gravar o pedido e ANTES de chamar a cobranca, para nao gerar pedido
+      // pendente se o cliente cancelar/falhar a autenticacao no banco.
+      if (paymentMethod === "card" && cardModality === "debit") {
+        if (!cardInputPayload || !cardInputPayload.number) {
+          setSubmitError(
+            "Para pagar no debito, digite os dados do cartao para autenticacao no seu banco. Cartao salvo nao pode ser autenticado; escolha inserir um novo cartao.",
+          );
+          return;
+        }
+        setIsAuthenticating3ds(true);
+        setProcessingCard(false);
+        try {
+          const sessionResult = await criarSessao3dsPagbank();
+          if (!sessionResult.success || !sessionResult.session) {
+            setSubmitError(
+              sessionResult.message ||
+                "Nao foi possivel iniciar a autenticacao do cartao de debito. Tente novamente.",
+            );
+            return;
+          }
+          const phoneDigits = cleanPhone.replace(/[^0-9]/g, "");
+          const authResult = await authenticatePagBank3ds({
+            session: sessionResult.session,
+            environment: sessionResult.environment || "PROD",
+            customer: {
+              name: cleanName,
+              email: clientProfile?.email || "",
+              phones:
+                phoneDigits.length >= 10
+                  ? [
+                      {
+                        country: "55",
+                        area: phoneDigits.slice(0, 2),
+                        number: phoneDigits.slice(2),
+                        type: "MOBILE",
+                      },
+                    ]
+                  : undefined,
+            },
+            card: {
+              number: cardInputPayload.number,
+              expMonth: cardInputPayload.exp_month || "",
+              expYear: cardInputPayload.exp_year || "",
+              holderName: cardInputPayload.holder_name || cleanName,
+            },
+            amountInCents: Math.round(finalAmount * 100),
+          });
+          if (
+            authResult.status !== "AUTHENTICATED" &&
+            authResult.status !== "AUTH_NOT_SUPPORTED"
+          ) {
+            setSubmitError(authResult.message);
+            return;
+          }
+          cardInputPayload = {
+            ...cardInputPayload,
+            authentication_id: authResult.authenticationId,
+          };
+        } finally {
+          setIsAuthenticating3ds(false);
+          setProcessingCard(true);
+        }
+      }
       const baseInsertPayload = {
         cliente_id: userId,
         cliente_nome: cleanName,
@@ -2512,7 +2579,9 @@ export function CartDrawer({
                     : submitting
                       ? paymentMethod === "pix"
                         ? "Gerando QR Code PagBank..."
-                        : "Registrando Pedido..."
+                        : isAuthenticating3ds
+                            ? "Autenticando no seu banco..."
+                            : "Registrando Pedido..."
                       : paymentMethod === "pix"
                         ? "Gerar QR Code Pix PagBank"
                         : paymentMethod === "card"
