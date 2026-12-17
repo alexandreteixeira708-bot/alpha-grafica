@@ -1119,6 +1119,30 @@ export function CartDrawer({
           );
           return;
         }
+        const rawPhoneDigits = cleanPhone.replace(/[^0-9]/g, "");
+        const nationalPhone =
+          (rawPhoneDigits.length === 12 || rawPhoneDigits.length === 13) &&
+          rawPhoneDigits.startsWith("55")
+            ? rawPhoneDigits.slice(2)
+            : rawPhoneDigits;
+        if (nationalPhone.length !== 11 || nationalPhone[2] !== "9") {
+          setSubmitError(
+            "Informe um celular válido com DDD para autenticação do débito no banco.",
+          );
+          return;
+        }
+        const cepMatch = cleanAddress.match(/[0-9]{5}-?[0-9]{3}/);
+        const ufMatch = cleanAddress.match(/- ([A-Z]{2})(?:,| |$)/);
+        const cityMatch = cleanAddress.match(/, ([^,-]+) - [A-Z]{2}/);
+        const numberMatch = cleanAddress.match(/, ([0-9]+)/);
+        const billingAddress = {
+          street: cleanAddress || clientProfile?.endereco || "",
+          number: numberMatch?.[1] || "",
+          regionCode: ufMatch?.[1] || "",
+          country: "BRA",
+          city: cityMatch?.[1]?.trim() || "",
+          postalCode: cepMatch ? cepMatch[0].replace(/[^0-9]/g, "") : "",
+        };
         let authStage = "criacao da sessao de autenticacao do debito";
         setIsAuthenticating3ds(true);
         setProcessingCard(false);
@@ -1131,13 +1155,13 @@ export function CartDrawer({
             );
             return;
           }
-          const phoneDigits = cleanPhone.replace(/[^0-9]/g, "");
+          const phoneDigits = nationalPhone;
           authStage = "autenticacao do cartao de debito no banco";
           const authResult = await authenticatePagBank3ds({
             session: sessionResult.session,
             environment: sessionResult.environment || "PROD",
             customer: {
-              name: cleanName,
+              name: cardInputPayload.holder_name || cleanName,
               email: clientProfile?.email || "",
               phones:
                 phoneDigits.length >= 10
@@ -1158,6 +1182,7 @@ export function CartDrawer({
               holderName: cardInputPayload.holder_name || cleanName,
             },
             amountInCents: Math.round(finalAmount * 100),
+            billingAddress,
           });
           if (
             authResult.status !== "AUTHENTICATED" &&
