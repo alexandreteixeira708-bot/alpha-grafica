@@ -52,7 +52,7 @@ export interface PagBankCardInputPayload {
   number?: string;
   exp_month?: string;
   exp_year?: string;
-  security_code?: string;
+  security_code?: string;  authentication_id?: string;
 }
 
 export interface CreatePagBankChargePedidoPayload {
@@ -965,5 +965,72 @@ export async function enviarBriefingArtePedido(
     await sendTelegramMessage(
       `🎨 <b>BRIEFING DE ARTE #${shortId}</b>\nCliente: ${resolvedPedido.cliente_nome ?? "Cliente"}\nDetalhes: ${safeBriefing}`
     );
+  }
+}
+
+// ============================================================================
+// 3D SECURE (DEBITO) — SESSAO DE AUTENTICACAO PAGBANK
+// A sessao e criada no back end (Edge Function criar-sessao-3ds-pagbank),
+// que usa o token do ambiente atual. O front-end recebe apenas a sessao e
+// o ambiente (SANDBOX/PROD) para chamar PagSeguro.setUp/authenticate3DS.
+// ============================================================================
+
+export interface PagBank3dsSessionResult {
+  success: boolean;
+  session?: string;
+  environment?: "SANDBOX" | "PROD";
+  expiresAt?: string;
+  message?: string;
+}
+
+export async function criarSessao3dsPagbank(): Promise<PagBank3dsSessionResult> {
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      "criar-sessao-3ds-pagbank",
+      { body: {} },
+    );
+
+    if (error) {
+      let message =
+        "Nao foi possivel iniciar a autenticacao do cartao de debito. Tente novamente.";
+      try {
+        const context = (error as any)?.context;
+        if (context && typeof context.clone === "function") {
+          const payload = await context.clone().json();
+          message = payload?.motivo || payload?.error || payload?.message || message;
+        }
+      } catch {
+        // Mantem a mensagem generica acima.
+      }
+      return { success: false, message };
+    }
+
+    const parsed = typeof data === "string" ? JSON.parse(data) : data;
+    const session = parsed?.session || parsed?.id || "";
+
+    if (!session || parsed?.ok === false || parsed?.error) {
+      return {
+        success: false,
+        message:
+          parsed?.motivo ||
+          parsed?.error ||
+          parsed?.message ||
+          "Nao foi possivel iniciar a autenticacao do cartao de debito. Tente novamente.",
+      };
+    }
+
+    return {
+      success: true,
+      session,
+      environment: parsed?.environment === "SANDBOX" ? "SANDBOX" : "PROD",
+      expiresAt: parsed?.expires_at || parsed?.expiresAt,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message:
+        err?.message ||
+        "Nao foi possivel iniciar a autenticacao do cartao de debito. Tente novamente.",
+    };
   }
 }
