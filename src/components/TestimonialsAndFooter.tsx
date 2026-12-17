@@ -108,7 +108,7 @@ export function TestimonialsAndFooter({
               </li>
               <li className="flex items-start gap-2.5">
                 <CreditCard className="w-4 h-4 text-[#F25C05] shrink-0 mt-0.5" />
-                <span>Pix PagBank, Cartão de Crédito/Débito (até 12x) e Dinheiro.</span>
+                <span>Pix PagBank, Cartão de Crédito (até 12x) e Dinheiro na retirada.</span>
               </li>
               <li>
                 <a

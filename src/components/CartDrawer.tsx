@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { authenticatePagBank3ds } from "../lib/pagbank3ds";
 import {
   X,
   ShoppingBag,
@@ -69,6 +70,7 @@ import {
 import {
   CreatePagBankChargePedidoPayload,
   criarCobrancaPagBank,
+  criarSessao3dsPagbank,
   isSafeHttpOrDataImageUrl,
   verificarStatusPagamentoPagBank,
 } from "../services/pagbankService";
@@ -184,6 +186,7 @@ export function CartDrawer({
   const [copiedPix, setCopiedPix] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [processingCard, setProcessingCard] = useState(false);
+  const [isAuthenticating3ds, setIsAuthenticating3ds] = useState(false);
   const [checkingPagBank, setCheckingPagBank] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -196,7 +199,7 @@ export function CartDrawer({
   );
 
   // PagBank Card state (raw PAN & CVV stay ephemeral only in local component state, never persisted)
-  const [cardModality, setCardModality] = useState<CardModality>("credit");
+  const [cardModality, setCardModality] = useState<CardModality | null>("credit");
   const [installments, setInstallments] = useState<number>(1);
   const [savedCards, setSavedCards] = useState<SavedCardToken[]>([]);
   const [selectedSavedCardId, setSelectedSavedCardId] = useState<string>("new");
@@ -640,7 +643,7 @@ export function CartDrawer({
   );
 
   const activeCardCalculation = useMemo(() => {
-    if (paymentMethod !== "card" || cardModality === "debit") {
+    if (paymentMethod !== "card" || cardModality !== "credit") {
       return calculateTabelaPriceInstallment(totalEstimated, 1);
     }
     return calculateTabelaPriceInstallment(totalEstimated, installments);
@@ -944,6 +947,10 @@ export function CartDrawer({
 
     let cardSummaryForMeta = "";
     let cardInputPayload: CreatePagBankChargePedidoPayload["cartao"];
+    if (paymentMethod === "card" && !cardModality) {
+      setSubmitError("Selecione Crédito ou Débito para continuar.");
+      return;
+    }
 
     if (paymentMethod === "card") {
       if (selectedSavedCardId !== "new") {
@@ -975,7 +982,7 @@ export function CartDrawer({
           holder_name: chosenCard.holderName,
           last4: chosenCard.last4,
           brand: chosenCard.brand,
-          card_token: chosenCard.maskedToken,
+          card_token: chosenCard.pagbankCardId,
           exp_month: expM,
           exp_year: expY ? `20${expY}` : "",
           security_code: cvvDigits,
@@ -1016,7 +1023,7 @@ export function CartDrawer({
           holder_name: newCardHolder.trim().toUpperCase(),
           last4: digits.slice(-4),
           brand,
-          number: digits,
+          number: digits, save_card: saveCardForFuture,
           exp_month: expM,
           exp_year: expY ? `20${expY}` : "",
           security_code: cvvDigits,
@@ -1101,6 +1108,109 @@ export function CartDrawer({
         .join(" | ");
 
       const finalAmount = Number(payableTotal.toFixed(2));
+
+      // 3D Secure obrigatorio no debito: autenticar no navegador ANTES de
+      // gravar o pedido e ANTES de chamar a cobranca, para nao gerar pedido
+      // pendente se o cliente cancelar/falhar a autenticacao no banco.
+      if (paymentMethod === "card" && cardModality === "debit") {
+        if (!cardInputPayload || !cardInputPayload.number) {
+          setSubmitError(
+            "Para pagar no debito, digite os dados do cartao para autenticacao no seu banco. Cartao salvo nao pode ser autenticado; escolha inserir um novo cartao.",
+          );
+          return;
+        }
+        const rawPhoneDigits = cleanPhone.replace(/[^0-9]/g, "");
+        const nationalPhone =
+          (rawPhoneDigits.length === 12 || rawPhoneDigits.length === 13) &&
+          rawPhoneDigits.startsWith("55")
+            ? rawPhoneDigits.slice(2)
+            : rawPhoneDigits;
+        if (nationalPhone.length !== 11 || nationalPhone[2] !== "9") {
+          setSubmitError(
+            "Informe um celular válido com DDD para autenticação do débito no banco.",
+          );
+          return;
+        }
+        const cepMatch = cleanAddress.match(/[0-9]{5}-?[0-9]{3}/);
+        const ufMatch = cleanAddress.match(/- ([A-Z]{2})(?:,| |$)/);
+        const cityMatch = cleanAddress.match(/, ([^,-]+) - [A-Z]{2}/);
+        const numberMatch = cleanAddress.match(/, ([0-9]+)/);
+        const billingAddress = {
+          street: cleanAddress || clientProfile?.endereco || "",
+          number: numberMatch?.[1] || "",
+          regionCode: ufMatch?.[1] || "",
+          country: "BRA",
+          city: cityMatch?.[1]?.trim() || "",
+          postalCode: cepMatch ? cepMatch[0].replace(/[^0-9]/g, "") : "",
+        };
+        let authStage = "criacao da sessao de autenticacao do debito";
+        setIsAuthenticating3ds(true);
+        setProcessingCard(false);
+        try {
+          const sessionResult = await criarSessao3dsPagbank();
+          if (!sessionResult.success || !sessionResult.session) {
+            setSubmitError(
+              sessionResult.message ||
+                "Nao foi possivel iniciar a autenticacao do cartao de debito. Tente novamente.",
+            );
+            return;
+          }
+          const phoneDigits = nationalPhone;
+          authStage = "autenticacao do cartao de debito no banco";
+          const authResult = await authenticatePagBank3ds({
+            session: sessionResult.session,
+            environment: sessionResult.environment || "PROD",
+            customer: {
+              name: cardInputPayload.holder_name || cleanName,
+              email: clientProfile?.email || "",
+              phones:
+                phoneDigits.length >= 10
+                  ? [
+                      {
+                        country: "55",
+                        area: phoneDigits.slice(0, 2),
+                        number: phoneDigits.slice(2),
+                        type: "MOBILE",
+                      },
+                    ]
+                  : undefined,
+            },
+            card: {
+              number: cardInputPayload.number,
+              expMonth: cardInputPayload.exp_month || "",
+              expYear: cardInputPayload.exp_year || "",
+              holderName: cardInputPayload.holder_name || cleanName,
+            },
+            amountInCents: Math.round(finalAmount * 100),
+            billingAddress,
+          });
+          if (
+            authResult.status !== "AUTHENTICATED" &&
+            authResult.status !== "AUTH_NOT_SUPPORTED"
+          ) {
+            setSubmitError(authResult.message);
+            return;
+          }
+          cardInputPayload = {
+            ...cardInputPayload,
+            authentication_id: authResult.authenticationId,
+          };
+        } catch (authError) {
+          console.error("[checkout] falha no fluxo 3DS do debito", {
+            etapa: authStage,
+            erro: authError instanceof Error ? authError.name : "desconhecido",
+          });
+          setSubmitError(
+            "Falha na etapa de " +
+              authStage +
+              ". Seu carrinho foi mantido; tente novamente. Se continuar, fale com a loja.",
+          );
+          return;
+        } finally {
+          setIsAuthenticating3ds(false);
+          setProcessingCard(true);
+        }
+      }
       const baseInsertPayload = {
         cliente_id: userId,
         cliente_nome: cleanName,
@@ -1144,7 +1254,7 @@ export function CartDrawer({
       const orderId = String(insertRes.data.id);
       const shortCode = orderId.slice(0, 8).toUpperCase();
 
-      let pagbankOrderId: string | null = null;
+      let pagbankOrderId: string | null = null; let pagbankCardId: string | null = null;
       let returnedPixCopiaCola = "";
       let returnedQrCodeImg: string | null = null;
       let statusPagamentoFinal: OrderPaymentStatus = "Aguardando Pagamento";
@@ -1165,7 +1275,7 @@ export function CartDrawer({
             paymentMethod === "pix"
               ? "PIX"
               : cardModality === "debit"
-                ? "DEBIT_CARD"
+                ? "CREDIT_CARD"
                 : "CREDIT_CARD",
           forma_pagamento: formaPagamentoLabel,
           parcelas:
@@ -1189,7 +1299,7 @@ export function CartDrawer({
           return;
         }
 
-        pagbankOrderId = chargeResult.pagbankOrderId;
+        pagbankOrderId = chargeResult.pagbankOrderId; pagbankCardId = chargeResult.pagbankCardId ?? null;
         returnedPixCopiaCola = chargeResult.pixCopiaCola ?? "";
         returnedQrCodeImg =
           chargeResult.qrCodeImg &&
@@ -1246,11 +1356,11 @@ export function CartDrawer({
       if (
         paymentMethod === "card" &&
         selectedSavedCardId === "new" &&
-        saveCardForFuture &&
+        saveCardForFuture && pagbankCardId &&
         userId &&
         newCardNumber.replace(/\D/g, "").length >= 13
       ) {
-        const updatedCards = addSavedCardToken(userId, {
+        const updatedCards = addSavedCardToken(userId, { pagbankCardId,
           cardNumber: newCardNumber,
           holderName: newCardHolder,
           expiry: newCardExpiry,
@@ -1435,7 +1545,7 @@ export function CartDrawer({
       onClearCart();
       setStep("confirmed");
     } catch {
-      setSubmitError("Erro inesperado ao confirmar pedido. Tente novamente.");
+      setSubmitError("Falha ao confirmar o pedido na etapa de registro ou cobranca. Seu carrinho foi mantido; tente novamente. Se continuar, fale com a loja.");
     } finally {
       setSubmitting(false);
       setProcessingCard(false);
@@ -2100,7 +2210,7 @@ export function CartDrawer({
                     />
                     <div>
                       <span className="block text-xs font-extrabold text-[#0A1145]">
-                        Cartão
+                        Cartão de Crédito
                       </span>
                       <span className="block text-[10px] text-[#0A1145]/65 leading-tight">
                         Até 12x
@@ -2186,7 +2296,7 @@ export function CartDrawer({
                   <div className="rounded-2xl bg-white border border-[#0A1145]/12 p-4 space-y-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="font-bold text-xs sm:text-sm text-[#0A1145]">
-                        Cartão de Crédito ou Débito (PagBank)
+                        Cartão de Crédito (PagBank)
                       </h4>
                       <span className="text-xs font-extrabold text-[#F25C05] tabular-nums">
                         {activeCardCalculation.hasInterest
@@ -2196,38 +2306,10 @@ export function CartDrawer({
                     </div>
 
                     <p className="text-[11px] text-[#0A1145]/85 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed font-medium">
-                      Pix, débito e crédito em 1x sem acréscimo. Parcelamentos de 2x a 12x possuem encargos da operadora.
+                      Pix e crédito em 1x sem acréscimo. Parcelamentos de 2x a 12x possuem encargos da operadora.
                     </p>
 
-                    {/* Crédito vs Débito */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCardModality("credit")}
-                        className={`min-h-[38px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                          cardModality === "credit"
-                            ? "bg-[#0A1145] border-[#0A1145] text-white"
-                            : "bg-[#F4F6FA] border-[#0A1145]/15 text-[#0A1145]"
-                        }`}
-                      >
-                        Crédito (1x a 12x)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCardModality("debit");
-                          setInstallments(1);
-                        }}
-                        className={`min-h-[38px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                          cardModality === "debit"
-                            ? "bg-[#0A1145] border-[#0A1145] text-white"
-                            : "bg-[#F4F6FA] border-[#0A1145]/15 text-[#0A1145]"
-                        }`}
-                      >
-                        Débito (Sem acréscimo)
-                      </button>
-                    </div>
-
+                    
                     {cardModality === "credit" && (
                       <div>
                         <label
@@ -2512,11 +2594,17 @@ export function CartDrawer({
                     : submitting
                       ? paymentMethod === "pix"
                         ? "Gerando QR Code PagBank..."
-                        : "Registrando Pedido..."
+                        : isAuthenticating3ds
+                            ? "Autenticando no seu banco..."
+                            : "Registrando Pedido..."
                       : paymentMethod === "pix"
                         ? "Gerar QR Code Pix PagBank"
                         : paymentMethod === "card"
-                          ? "Pagar com Cartão via PagBank"
+                          ? cardModality === "debit"
+                            ? "Pagar no Crédito via PagBank"
+                            : cardModality === "credit"
+                              ? "Pagar no Crédito via PagBank"
+                              : "Selecione Crédito ou Débito"
                           : "Confirmar Pedido para Retirada"}
                 </span>
               </button>
