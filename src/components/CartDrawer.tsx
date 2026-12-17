@@ -199,7 +199,7 @@ export function CartDrawer({
   );
 
   // PagBank Card state (raw PAN & CVV stay ephemeral only in local component state, never persisted)
-  const [cardModality, setCardModality] = useState<CardModality>("credit");
+  const [cardModality, setCardModality] = useState<CardModality | null>(null);
   const [installments, setInstallments] = useState<number>(1);
   const [savedCards, setSavedCards] = useState<SavedCardToken[]>([]);
   const [selectedSavedCardId, setSelectedSavedCardId] = useState<string>("new");
@@ -278,7 +278,7 @@ export function CartDrawer({
     setCustomerCpf("");
     setCustomerAddress("");
     setSubmitError(null);
-    setCardModality("credit");
+    setCardModality(null);
     setInstallments(1);
     setSavedCards([]);
     setSelectedSavedCardId("new");
@@ -643,7 +643,7 @@ export function CartDrawer({
   );
 
   const activeCardCalculation = useMemo(() => {
-    if (paymentMethod !== "card" || cardModality === "debit") {
+    if (paymentMethod !== "card" || cardModality !== "credit") {
       return calculateTabelaPriceInstallment(totalEstimated, 1);
     }
     return calculateTabelaPriceInstallment(totalEstimated, installments);
@@ -947,6 +947,10 @@ export function CartDrawer({
 
     let cardSummaryForMeta = "";
     let cardInputPayload: CreatePagBankChargePedidoPayload["cartao"];
+    if (paymentMethod === "card" && !cardModality) {
+      setSubmitError("Selecione Crédito ou Débito para continuar.");
+      return;
+    }
 
     if (paymentMethod === "card") {
       if (selectedSavedCardId !== "new") {
@@ -2599,7 +2603,11 @@ export function CartDrawer({
                       : paymentMethod === "pix"
                         ? "Gerar QR Code Pix PagBank"
                         : paymentMethod === "card"
-                          ? "Pagar com Cartão via PagBank"
+                          ? cardModality === "debit"
+                            ? "Pagar no Débito via PagBank"
+                            : cardModality === "credit"
+                              ? "Pagar no Crédito via PagBank"
+                              : "Selecione Crédito ou Débito"
                           : "Confirmar Pedido para Retirada"}
                 </span>
               </button>
