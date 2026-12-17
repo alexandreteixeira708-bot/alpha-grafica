@@ -58,6 +58,8 @@ interface PagSeguroSdk {
     id?: string;
     authentication_id?: string;
     message?: string;
+    authenticationStatus?: string;
+    data?: { id?: string; status?: string; message?: string };
   }>;
 }
 
@@ -114,7 +116,8 @@ export async function authenticatePagBank3ds(
     sdk.setUp({ session: params.session, env: params.environment });
 
     const request = {
-      dataOnly: false,
+      data: {
+        dataOnly: false,
       customer: {
         name: params.customer.name,
         email: params.customer.email,
@@ -136,24 +139,35 @@ export async function authenticatePagBank3ds(
         value: params.amountInCents,
         currency: "BRL",
       },
+      },
+      beforeChallenge: (challenge: { open: () => void }) => {
+        challenge.open();
+      },
     };
 
     const result = await sdk.authenticate3DS(request);
-    const authenticationId = result?.id || result?.authentication_id || "";
+    const authenticationId =
+      result?.id || result?.authentication_id || result?.data?.id || "";
+    const resultStatus = result?.status || result?.data?.status || "";
+    const resultMessage = result?.message || result?.data?.message || "";
 
-    if (result?.status === "AUTHENTICATED" && authenticationId) {
+    if (
+      (resultStatus === "AUTH_FLOW_COMPLETED" ||
+        resultStatus === "AUTHENTICATED") &&
+      authenticationId
+    ) {
       return { status: "AUTHENTICATED", authenticationId };
     }
 
-    if (result?.status === "AUTH_NOT_SUPPORTED" && authenticationId) {
+    if (resultStatus === "AUTH_NOT_SUPPORTED" && authenticationId) {
       return { status: "AUTH_NOT_SUPPORTED", authenticationId };
     }
 
-    if (result?.status === "CHANGE_PAYMENT_METHOD") {
+    if (resultStatus === "CHANGE_PAYMENT_METHOD") {
       return {
         status: "CHANGE_PAYMENT_METHOD",
         message:
-          result.message ||
+          resultMessage ||
           "Seu banco nao autorizou a autenticacao deste cartao de debito. Tente outro cartao ou outra forma de pagamento.",
       };
     }
@@ -161,7 +175,7 @@ export async function authenticatePagBank3ds(
     return {
       status: "ERROR",
       message:
-        result?.message ||
+        resultMessage ||
         "A autenticacao do cartao de debito nao foi concluida. Tente novamente.",
     };
   } catch (error) {
