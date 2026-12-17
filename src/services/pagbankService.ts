@@ -52,7 +52,7 @@ export interface PagBankCardInputPayload {
   number?: string;
   exp_month?: string;
   exp_year?: string;
-  security_code?: string;  authentication_id?: string;
+  security_code?: string;  authentication_id?: string; save_card?: boolean;
 }
 
 export interface CreatePagBankChargePedidoPayload {
@@ -76,7 +76,7 @@ export interface CreatePagBankChargePedidoPayload {
 export interface CreatePagBankChargeResult {
   success: boolean;
   pagbankOrderId: string | null;
-  pixCopiaCola: string | null;
+  pixCopiaCola: string | null; pagbankCardId?: string | null;
   qrCodeImg: string | null;
   approved: boolean;
   rawStatus?: string;
@@ -310,7 +310,7 @@ export async function criarCobrancaPagBank(
       (typeof payload.id === "string" && payload.id) ||
       null;
 
-    const pixCopiaCola =
+    const pagbankCardId = (typeof payload.pagbank_card_id === "string" && payload.pagbank_card_id) || null; const pixCopiaCola =
       (typeof payload.pix_copia_cola === "string" && payload.pix_copia_cola) ||
       (typeof payload.qr_code === "string" && payload.qr_code) ||
       (typeof payload.qr_code_text === "string" && payload.qr_code_text) ||
@@ -369,7 +369,7 @@ export async function criarCobrancaPagBank(
       pixCopiaCola,
       qrCodeImg,
       approved,
-      rawStatus: rawStatus || undefined,
+      rawStatus: rawStatus || undefined, pagbankCardId,
       expiresAt:
         typeof payload.expires_at === "string" ? payload.expires_at : undefined,
     };
