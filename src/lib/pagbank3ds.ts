@@ -28,6 +28,15 @@ export interface PagBank3dsCustomer {
   }>;
 }
 
+export interface PagBank3dsBillingAddress {
+  street: string;
+  number: string;
+  regionCode: string;
+  country: string;
+  city: string;
+  postalCode: string;
+}
+
 export interface PagBank3dsCard {
   number: string;
   expMonth: string;
@@ -42,6 +51,7 @@ export interface PagBank3dsAuthenticateParams {
   card: PagBank3dsCard;
   /** Amount in cents, as required by the SDK. */
   amountInCents: number;
+  billingAddress?: PagBank3dsBillingAddress;
 }
 
 export type PagBank3dsResult =
@@ -67,6 +77,38 @@ declare global {
   interface Window {
     PagSeguro?: PagSeguroSdk;
   }
+}
+
+function sanitizeName(value: string): string {
+  return value
+    .replace(/[^A-Za-zÀ-ÖØ-öø-ÿ0-9 ]/g, " ")
+    .replace(/ +/g, " ")
+    .trim();
+}
+
+function normalizeExpYear(value: string): string {
+  const digits = value.replace(/[^0-9]/g, "");
+  return digits.length === 2 ? "20" + digits : digits;
+}
+
+function normalizePhones(
+  phones: PagBank3dsCustomer["phones"],
+): PagBank3dsCustomer["phones"] {
+  if (!phones?.length) return undefined;
+  const first = phones[0];
+  let digits = (first.country + first.area + first.number).replace(/[^0-9]/g, "");
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
+    digits = digits.slice(2);
+  }
+  if (digits.length !== 11 || digits[2] !== "9") return undefined;
+  return [
+    {
+      country: "55",
+      area: digits.slice(0, 2),
+      number: digits.slice(2),
+      type: "MOBILE",
+    },
+  ];
 }
 
 let sdkPromise: Promise<PagSeguroSdk> | null = null;
@@ -119,10 +161,10 @@ export async function authenticatePagBank3ds(
       data: {
         dataOnly: false,
       customer: {
-        name: params.customer.name,
-        email: params.customer.email,
+        name: sanitizeName(params.customer.name),
+        email: params.customer.email.trim(),
         ...(params.customer.phones?.length
-          ? { phones: params.customer.phones }
+          ? { phones: normalizePhones(params.customer.phones) }
           : {}),
       },
       paymentMethod: {
@@ -131,14 +173,17 @@ export async function authenticatePagBank3ds(
         card: {
           number: params.card.number.replace(/\D/g, ""),
           expMonth: params.card.expMonth.padStart(2, "0"),
-          expYear: params.card.expYear,
-          holder: { name: params.card.holderName },
+          expYear: normalizeExpYear(params.card.expYear),
+          holder: { name: sanitizeName(params.card.holderName) },
         },
       },
       amount: {
         value: params.amountInCents,
         currency: "BRL",
       },
+              ...(params.billingAddress
+          ? { billingAddress: params.billingAddress }
+          : {}),
       },
       beforeChallenge: (challenge: { open: () => void }) => {
         challenge.open();
@@ -181,6 +226,7 @@ export async function authenticatePagBank3ds(
   } catch (error) {
     const message =
       error instanceof Error ? error.message : String(error || "");
+    console.error("[3ds] erro do SDK PagBank", (error as any)?.detail || message);
     const normalized = message.toLowerCase();
 
     if (
@@ -198,8 +244,7 @@ export async function authenticatePagBank3ds(
     return {
       status: "ERROR",
       message:
-        message ||
-        "Nao foi possivel autenticar o cartao de debito. Tente novamente.",
+        "O banco recusou o inicio da autenticacao do debito. Confira os dados do cartao, celular com DDD e endereco, e tente novamente.",
     };
   }
 }
