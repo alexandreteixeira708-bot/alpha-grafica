@@ -199,7 +199,7 @@ export function CartDrawer({
   );
 
   // PagBank Card state (raw PAN & CVV stay ephemeral only in local component state, never persisted)
-  const [cardModality, setCardModality] = useState<CardModality | null>(null);
+  const [cardModality, setCardModality] = useState<CardModality | null>("credit");
   const [installments, setInstallments] = useState<number>(1);
   const [savedCards, setSavedCards] = useState<SavedCardToken[]>([]);
   const [selectedSavedCardId, setSelectedSavedCardId] = useState<string>("new");
@@ -278,7 +278,7 @@ export function CartDrawer({
     setCustomerCpf("");
     setCustomerAddress("");
     setSubmitError(null);
-    setCardModality(null);
+    setCardModality("credit");
     setInstallments(1);
     setSavedCards([]);
     setSelectedSavedCardId("new");
@@ -982,7 +982,7 @@ export function CartDrawer({
           holder_name: chosenCard.holderName,
           last4: chosenCard.last4,
           brand: chosenCard.brand,
-          card_token: chosenCard.maskedToken,
+          card_token: chosenCard.pagbankCardId,
           exp_month: expM,
           exp_year: expY ? `20${expY}` : "",
           security_code: cvvDigits,
@@ -1023,7 +1023,7 @@ export function CartDrawer({
           holder_name: newCardHolder.trim().toUpperCase(),
           last4: digits.slice(-4),
           brand,
-          number: digits,
+          number: digits, save_card: saveCardForFuture,
           exp_month: expM,
           exp_year: expY ? `20${expY}` : "",
           security_code: cvvDigits,
@@ -1254,7 +1254,7 @@ export function CartDrawer({
       const orderId = String(insertRes.data.id);
       const shortCode = orderId.slice(0, 8).toUpperCase();
 
-      let pagbankOrderId: string | null = null;
+      let pagbankOrderId: string | null = null; let pagbankCardId: string | null = null;
       let returnedPixCopiaCola = "";
       let returnedQrCodeImg: string | null = null;
       let statusPagamentoFinal: OrderPaymentStatus = "Aguardando Pagamento";
@@ -1275,7 +1275,7 @@ export function CartDrawer({
             paymentMethod === "pix"
               ? "PIX"
               : cardModality === "debit"
-                ? "DEBIT_CARD"
+                ? "CREDIT_CARD"
                 : "CREDIT_CARD",
           forma_pagamento: formaPagamentoLabel,
           parcelas:
@@ -1299,7 +1299,7 @@ export function CartDrawer({
           return;
         }
 
-        pagbankOrderId = chargeResult.pagbankOrderId;
+        pagbankOrderId = chargeResult.pagbankOrderId; pagbankCardId = chargeResult.pagbankCardId ?? null;
         returnedPixCopiaCola = chargeResult.pixCopiaCola ?? "";
         returnedQrCodeImg =
           chargeResult.qrCodeImg &&
@@ -1356,11 +1356,11 @@ export function CartDrawer({
       if (
         paymentMethod === "card" &&
         selectedSavedCardId === "new" &&
-        saveCardForFuture &&
+        saveCardForFuture && pagbankCardId &&
         userId &&
         newCardNumber.replace(/\D/g, "").length >= 13
       ) {
-        const updatedCards = addSavedCardToken(userId, {
+        const updatedCards = addSavedCardToken(userId, { pagbankCardId,
           cardNumber: newCardNumber,
           holderName: newCardHolder,
           expiry: newCardExpiry,
@@ -2210,7 +2210,7 @@ export function CartDrawer({
                     />
                     <div>
                       <span className="block text-xs font-extrabold text-[#0A1145]">
-                        Cartão
+                        Cartão de Crédito
                       </span>
                       <span className="block text-[10px] text-[#0A1145]/65 leading-tight">
                         Até 12x
@@ -2296,7 +2296,7 @@ export function CartDrawer({
                   <div className="rounded-2xl bg-white border border-[#0A1145]/12 p-4 space-y-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="font-bold text-xs sm:text-sm text-[#0A1145]">
-                        Cartão de Crédito ou Débito (PagBank)
+                        Cartão de Crédito (PagBank)
                       </h4>
                       <span className="text-xs font-extrabold text-[#F25C05] tabular-nums">
                         {activeCardCalculation.hasInterest
@@ -2306,38 +2306,10 @@ export function CartDrawer({
                     </div>
 
                     <p className="text-[11px] text-[#0A1145]/85 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed font-medium">
-                      Pix, débito e crédito em 1x sem acréscimo. Parcelamentos de 2x a 12x possuem encargos da operadora.
+                      Pix e crédito em 1x sem acréscimo. Parcelamentos de 2x a 12x possuem encargos da operadora.
                     </p>
 
-                    {/* Crédito vs Débito */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCardModality("credit")}
-                        className={`min-h-[38px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                          cardModality === "credit"
-                            ? "bg-[#0A1145] border-[#0A1145] text-white"
-                            : "bg-[#F4F6FA] border-[#0A1145]/15 text-[#0A1145]"
-                        }`}
-                      >
-                        Crédito (1x a 12x)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCardModality("debit");
-                          setInstallments(1);
-                        }}
-                        className={`min-h-[38px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                          cardModality === "debit"
-                            ? "bg-[#0A1145] border-[#0A1145] text-white"
-                            : "bg-[#F4F6FA] border-[#0A1145]/15 text-[#0A1145]"
-                        }`}
-                      >
-                        Débito (Sem acréscimo)
-                      </button>
-                    </div>
-
+                    
                     {cardModality === "credit" && (
                       <div>
                         <label
@@ -2629,7 +2601,7 @@ export function CartDrawer({
                         ? "Gerar QR Code Pix PagBank"
                         : paymentMethod === "card"
                           ? cardModality === "debit"
-                            ? "Pagar no Débito via PagBank"
+                            ? "Pagar no Crédito via PagBank"
                             : cardModality === "credit"
                               ? "Pagar no Crédito via PagBank"
                               : "Selecione Crédito ou Débito"
